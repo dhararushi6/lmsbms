@@ -6,7 +6,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
-  Flame,
   Play,
   ShieldAlert,
   XCircle,
@@ -103,7 +102,7 @@ export default function PreContestQuizPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-white text-slate-900 flex items-center justify-center text-sm font-medium">
-        Loading Pre-CIE 3 Hard MCQ Quiz...
+        Loading Pre-CIE 3 MCQ Quiz...
       </div>
     );
   }
@@ -135,9 +134,8 @@ export default function PreContestQuizPage() {
           <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
             {contest.arena_title || contest.title} — Pre-CIE 3 MCQ Qualifier
           </span>
-          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold shrink-0">
-            <Flame size={11} />
-            Hard · {questions.length} MCQs
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-semibold shrink-0">
+            {questions.length} MCQs
           </span>
         </div>
 
@@ -173,12 +171,12 @@ export default function PreContestQuizPage() {
       <div className="shrink-0 bg-warn-bg border-b border-warn-border text-warn-text px-4 py-1.5 text-xs flex items-center gap-2">
         <AlertTriangle size={14} className="shrink-0" />
         <span>
-          Complete all {questions.length} Hard MCQs (Arrays & Hashing, Stacks & Parsing, Greedy & Stock DP, Math & Overflow Traps) to unlock the CIE 3 Coding Arena.
+          Complete all {questions.length} MCQs (Arrays & Hashing, Stacks & Parsing, Greedy & Stock DP, Math & Number Logic) to unlock the CIE 3 Coding Arena.
         </span>
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-5">
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {/* Completion Summary Banner */}
         {attempt && (
           <div className="rounded-btn bg-emerald-50 border border-emerald-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -211,9 +209,9 @@ export default function PreContestQuizPage() {
         )}
 
         {!attempt ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left/Main Question Card (Light Code-Page Workspace Style) */}
-            <div className="lg:col-span-8 rounded-card bg-white border border-arena-border shadow-arena-panel overflow-hidden">
+          <div className="space-y-5">
+            {/* Main Question Card (Light Code-Page Workspace Style) */}
+            <div className="rounded-card bg-white border border-arena-border shadow-arena-panel overflow-hidden">
               <div className="h-10 bg-arena-subtle border-b border-arena-border px-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-chip bg-white border border-arena-border text-xs font-semibold text-slate-900">
@@ -223,8 +221,8 @@ export default function PreContestQuizPage() {
                     {currentQuestion.topic}
                   </span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">
-                  {currentQuestion.difficulty}
+                <span className="text-[11px] font-medium text-slate-500">
+                  {answeredCount} of {questions.length} answered
                 </span>
               </div>
 
@@ -304,12 +302,12 @@ export default function PreContestQuizPage() {
               </div>
             </div>
 
-            {/* Right Sidebar: Question Navigator */}
-            <div className="lg:col-span-4 rounded-card bg-white border border-arena-border shadow-arena-panel overflow-hidden">
+            {/* Question Navigator placed BELOW the Question Card */}
+            <div className="rounded-card bg-white border border-arena-border shadow-arena-panel overflow-hidden">
               <div className="h-10 bg-arena-subtle border-b border-arena-border px-4 flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-slate-900">Question Navigator</h3>
                 <span className="text-xs font-bold text-brand-submit">
-                  {answeredCount}/{questions.length}
+                  {answeredCount}/{questions.length} answered
                 </span>
               </div>
 
@@ -321,7 +319,7 @@ export default function PreContestQuizPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
                   {questions.map((q, idx) => {
                     const isAnswered =
                       answers[String(q.question_number)] !== undefined &&
@@ -346,14 +344,16 @@ export default function PreContestQuizPage() {
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleSubmitQuiz}
-                  className="w-full py-2.5 rounded-btn bg-brand-submit hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
-                >
-                  {submitting ? 'Submitting...' : `Submit Quiz (${answeredCount}/${questions.length})`}
-                </button>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleSubmitQuiz}
+                    className="px-5 py-2.5 rounded-btn bg-brand-submit hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
+                  >
+                    {submitting ? 'Submitting...' : `Submit Quiz (${answeredCount}/${questions.length})`}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -370,9 +370,6 @@ export default function PreContestQuizPage() {
                     <span className="text-xs font-bold text-slate-700">Q{item.question_number}</span>
                     <span className="px-2 py-0.5 rounded-chip bg-slate-100 text-[11px] font-medium text-slate-700">
                       {item.topic}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">
-                      {item.difficulty}
                     </span>
                   </div>
                   <span

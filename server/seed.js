@@ -99,12 +99,6 @@ const EASY_LEETCODE_PROBLEMS = [
         output: '1 2',
         explanation: 'Because nums[1] + nums[2] == 6, we print 1 2.',
       },
-      {
-        label: 'Example 3',
-        input: '2\n3 3\n6',
-        output: '0 1',
-        explanation: 'Because nums[0] + nums[1] == 6, we print 0 1.',
-      },
     ],
     constraints: [
       '2 <= nums.length <= 10^4',
@@ -125,13 +119,7 @@ def solve():
     target = int(data[1 + n])
 
     # TODO: print the two 0-based indices separated by a space
-    seen = {}
-    for i, num in enumerate(nums):
-        comp = target - num
-        if comp in seen:
-            print(seen[comp], i)
-            return
-        seen[num] = i
+    pass
 
 if __name__ == "__main__":
     solve()
@@ -145,21 +133,12 @@ function solve() {
   const nums = data.slice(1, 1 + n).map(Number);
   const target = Number(data[1 + n]);
 
-  const seen = new Map();
-  for (let i = 0; i < nums.length; i++) {
-    const comp = target - nums[i];
-    if (seen.has(comp)) {
-      console.log(\`\${seen.get(comp)} \${i}\`);
-      return;
-    }
-    seen.set(nums[i], i);
-  }
+  // TODO: print the two 0-based indices separated by a space
 }
 
 solve();
 `,
       'C++': `#include <iostream>
-#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -171,15 +150,7 @@ int main() {
     long long target;
     cin >> target;
 
-    unordered_map<long long, int> seen;
-    for (int i = 0; i < n; i++) {
-        long long comp = target - nums[i];
-        if (seen.count(comp)) {
-            cout << seen[comp] << " " << i << "\\n";
-            return 0;
-        }
-        seen[nums[i]] = i;
-    }
+    // TODO: print the two 0-based indices separated by a space
     return 0;
 }
 `,
@@ -187,11 +158,9 @@ int main() {
     testCases: [
       { input: '4\n2 7 11 15\n9', expected: '0 1', isSample: true },
       { input: '3\n3 2 4\n6', expected: '1 2', isSample: true },
-      { input: '2\n3 3\n6', expected: '0 1', isSample: true },
+      { input: '2\n3 3\n6', expected: '0 1', isSample: false },
       { input: '5\n-3 4 3 90 12\n0', expected: '0 2', isSample: false },
       { input: '4\n-10 -3 -7 -1\n-11', expected: '0 3', isSample: false },
-      { input: '6\n1 5 8 10 14 2\n12', expected: '3 5', isSample: false },
-      { input: '5\n0 4 3 0 9\n0', expected: '0 3', isSample: false },
     ],
   },
   {
@@ -206,8 +175,7 @@ int main() {
       "Given a string `s` containing just the characters `'('`, `')'`, `'{'`, `'}'`, `'['` and `']'`, determine if the input string is valid.\n\nAn input string is valid if:\n1. Open brackets must be closed by the same type of brackets.\n2. Open brackets must be closed in the correct order.\n3. Every close bracket has a corresponding open bracket of the same type.\n\nPrint `true` if valid, otherwise print `false`.",
     examples: [
       { label: 'Example 1', input: '()', output: 'true', explanation: 'Single matching round bracket pair.' },
-      { label: 'Example 2', input: '()[]{}', output: 'true', explanation: 'All pairs are properly matched and closed.' },
-      { label: 'Example 3', input: '(]', output: 'false', explanation: 'Opening "(" does not match closing "]".' },
+      { label: 'Example 2', input: '(]', output: 'false', explanation: 'Opening "(" does not match closing "]".' },
     ],
     constraints: ['1 <= s.length <= 10^4', "s consists of parentheses only '()[]{}'."],
     starterCode: {
@@ -215,17 +183,11 @@ int main() {
 
 def solve():
     s = sys.stdin.read().strip()
-    pairs = {')': '(', ']': '[', '}': '{'}
-    stack = []
-    for ch in s:
-        if ch in pairs:
-            if not stack or stack[-1] != pairs[ch]:
-                print("false")
-                return
-            stack.pop()
-        else:
-            stack.append(ch)
-    print("true" if not stack else "false")
+    if not s:
+        return
+
+    # TODO: print "true" if valid else "false"
+    pass
 
 if __name__ == "__main__":
     solve()
@@ -234,59 +196,31 @@ if __name__ == "__main__":
 
 function solve() {
   const s = fs.readFileSync(0, 'utf8').trim();
-  const pairs = { ')': '(', ']': '[', '}': '{' };
-  const stack = [];
-  for (const ch of s) {
-    if (pairs[ch]) {
-      if (!stack.length || stack[stack.length - 1] !== pairs[ch]) {
-        console.log('false');
-        return;
-      }
-      stack.pop();
-    } else {
-      stack.push(ch);
-    }
-  }
-  console.log(stack.length === 0 ? 'true' : 'false');
+
+  // TODO: print "true" if valid else "false"
 }
 
 solve();
 `,
       'C++': `#include <iostream>
-#include <stack>
 #include <string>
 using namespace std;
 
 int main() {
     string s;
     if (!(cin >> s)) return 0;
-    stack<char> st;
-    for (char ch : s) {
-        if (ch == '(' || ch == '[' || ch == '{') {
-            st.push(ch);
-        } else {
-            if (st.empty()) { cout << "false\\n"; return 0; }
-            char top = st.top();
-            if ((ch == ')' && top != '(') || (ch == ']' && top != '[') || (ch == '}' && top != '{')) {
-                cout << "false\\n";
-                return 0;
-            }
-            st.pop();
-        }
-    }
-    cout << (st.empty() ? "true" : "false") << "\\n";
+
+    // TODO: print "true" if valid else "false"
     return 0;
 }
 `,
     },
     testCases: [
       { input: '()', expected: 'true', isSample: true },
-      { input: '()[]{}', expected: 'true', isSample: true },
       { input: '(]', expected: 'false', isSample: true },
+      { input: '()[]{}', expected: 'true', isSample: false },
       { input: '([{}])', expected: 'true', isSample: false },
       { input: '([)]', expected: 'false', isSample: false },
-      { input: '(((', expected: 'false', isSample: false },
-      { input: '{[()()]}', expected: 'true', isSample: false },
     ],
   },
   {
@@ -328,12 +262,8 @@ def solve():
     n = int(data[0])
     prices = [int(x) for x in data[1:1 + n]]
 
-    min_price = float('inf')
-    best = 0
-    for p in prices:
-        min_price = min(min_price, p)
-        best = max(best, p - min_price)
-    print(best)
+    # TODO: print the maximum profit
+    pass
 
 if __name__ == "__main__":
     solve()
@@ -346,35 +276,22 @@ function solve() {
   const n = Number(data[0]);
   const prices = data.slice(1, 1 + n).map(Number);
 
-  let minPrice = Infinity;
-  let best = 0;
-  for (const p of prices) {
-    if (p < minPrice) minPrice = p;
-    if (p - minPrice > best) best = p - minPrice;
-  }
-  console.log(best);
+  // TODO: print the maximum profit
 }
 
 solve();
 `,
-      'C++': `#include <algorithm>
-#include <iostream>
-#include <limits>
+      'C++': `#include <iostream>
 #include <vector>
 using namespace std;
 
 int main() {
     int n;
     if (!(cin >> n)) return 0;
-    long long minPrice = numeric_limits<long long>::max();
-    long long best = 0;
-    for (int i = 0; i < n; i++) {
-        long long p;
-        cin >> p;
-        minPrice = min(minPrice, p);
-        best = max(best, p - minPrice);
-    }
-    cout << best << "\\n";
+    vector<long long> prices(n);
+    for (int i = 0; i < n; i++) cin >> prices[i];
+
+    // TODO: print the maximum profit
     return 0;
 }
 `,
@@ -384,7 +301,6 @@ int main() {
       { input: '5\n7 6 4 3 1', expected: '0', isSample: true },
       { input: '4\n1 2 3 4', expected: '3', isSample: false },
       { input: '1\n10', expected: '0', isSample: false },
-      { input: '5\n3 3 3 3 3', expected: '0', isSample: false },
       { input: '6\n9 2 8 1 5 10', expected: '9', isSample: false },
     ],
   },
@@ -401,7 +317,6 @@ int main() {
     examples: [
       { label: 'Example 1', input: '121', output: 'true', explanation: '121 reads as 121 from left to right and from right to left.' },
       { label: 'Example 2', input: '-121', output: 'false', explanation: 'From left to right it reads -121. From right to left it becomes 121-.' },
-      { label: 'Example 3', input: '10', output: 'false', explanation: 'Reads 01 from right to left.' },
     ],
     constraints: ['-2^31 <= x <= 2^31 - 1'],
     starterCode: {
@@ -411,7 +326,9 @@ def solve():
     s = sys.stdin.read().strip()
     if not s:
         return
-    print("true" if s == s[::-1] else "false")
+
+    # TODO: print "true" if palindrome else "false"
+    pass
 
 if __name__ == "__main__":
     solve()
@@ -420,23 +337,21 @@ if __name__ == "__main__":
 
 function solve() {
   const s = fs.readFileSync(0, 'utf8').trim();
-  const rev = s.split('').reverse().join('');
-  console.log(s === rev ? 'true' : 'false');
+
+  // TODO: print "true" if palindrome else "false"
 }
 
 solve();
 `,
-      'C++': `#include <algorithm>
-#include <iostream>
+      'C++': `#include <iostream>
 #include <string>
 using namespace std;
 
 int main() {
     string s;
     if (!(cin >> s)) return 0;
-    string rev = s;
-    reverse(rev.begin(), rev.end());
-    cout << (s == rev ? "true" : "false") << "\\n";
+
+    // TODO: print "true" if palindrome else "false"
     return 0;
 }
 `,
@@ -444,11 +359,9 @@ int main() {
     testCases: [
       { input: '121', expected: 'true', isSample: true },
       { input: '-121', expected: 'false', isSample: true },
-      { input: '10', expected: 'false', isSample: true },
+      { input: '10', expected: 'false', isSample: false },
       { input: '12321', expected: 'true', isSample: false },
       { input: '0', expected: 'true', isSample: false },
-      { input: '1000021', expected: 'false', isSample: false },
-      { input: '123454321', expected: 'true', isSample: false },
     ],
   },
 ];
@@ -575,7 +488,7 @@ export function seedDatabase() {
     '2026-12-08T12:00:00+05:30',
     '2026-12-08T14:00:00+05:30',
     '08-Dec-2026 · 12:00 PM - 02:00 PM',
-    'Continuous Internal Evaluation (CIE 3) for C Section scheduled from 12:00 PM to 02:00 PM. Complete the 20-question Hard MCQ qualifier first, then solve all 4 problems within the 2-hour proctored window.',
+    'Continuous Internal Evaluation (CIE 3) for C Section scheduled from 12:00 PM to 02:00 PM. Complete the 20-question MCQ qualifier first, then solve all 4 problems within the 2-hour proctored window.',
     1
   );
 
@@ -655,7 +568,7 @@ export function seedDatabase() {
     '2026-12-08T12:00:00+05:30',
     '2026-12-08T14:00:00+05:30',
     '08-Dec-2026 · 12:00 PM - 02:00 PM',
-    'Continuous Internal Evaluation (CIE 3) for Sections A to K. Complete the 20-question Hard MCQ qualifier before entering the Arena.',
+    'Continuous Internal Evaluation (CIE 3) for Sections A to K. Complete the 20-question MCQ qualifier before entering the Arena.',
     1
   );
 
@@ -664,6 +577,8 @@ export function seedDatabase() {
     INSERT INTO problems (contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb, description, examples_json, constraints_json, starter_code_json, test_cases_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(contest_id, code) DO UPDATE SET
+      examples_json = excluded.examples_json,
+      constraints_json = excluded.constraints_json,
       starter_code_json = excluded.starter_code_json,
       test_cases_json = excluded.test_cases_json
   `);

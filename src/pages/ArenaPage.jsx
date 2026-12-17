@@ -176,7 +176,7 @@ export default function ArenaPage() {
   // Load saved draft or starter code when problem/language changes
   useEffect(() => {
     if (!currentProblem) return;
-    const draftKey = `arena_draft_${contestId}_${currentProblem.code}_${language}`;
+    const draftKey = `arena_code_v2_${contestId}_${currentProblem.code}_${language}`;
     const saved = localStorage.getItem(draftKey);
     const starter = currentProblem.starterCode?.[language] || '';
     setCode(saved !== null ? saved : starter);
@@ -191,7 +191,7 @@ export default function ArenaPage() {
   const handleCodeChange = (nextCode) => {
     setCode(nextCode);
     if (currentProblem) {
-      localStorage.setItem(`arena_draft_${contestId}_${currentProblem.code}_${language}`, nextCode);
+      localStorage.setItem(`arena_code_v2_${contestId}_${currentProblem.code}_${language}`, nextCode);
     }
   };
 
@@ -492,11 +492,18 @@ export default function ArenaPage() {
 
           <button
             type="button"
-            onClick={() => toggleFullscreen(false)}
-            className="p-1.5 rounded-btn border border-arena-border bg-white hover:bg-slate-50 text-slate-700"
-            title={isBrowserFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            onClick={() => toggleFullscreen(true)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border text-xs font-medium transition-colors ${
+              isBrowserFullscreen || isFullscreenEditor
+                ? 'bg-slate-900 border-slate-900 text-white'
+                : 'border-arena-border bg-white hover:bg-slate-50 text-slate-700'
+            }`}
+            title={isBrowserFullscreen || isFullscreenEditor ? 'Exit Fullscreen' : 'Full Screen Coding'}
           >
-            {isBrowserFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            {isBrowserFullscreen || isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            <span className="hidden sm:inline">
+              {isBrowserFullscreen || isFullscreenEditor ? 'Exit Fullscreen' : 'Fullscreen'}
+            </span>
           </button>
 
           <button
@@ -680,11 +687,12 @@ export default function ArenaPage() {
 
               {/* Constraints */}
               <div className="space-y-2 pb-4">
-                <h2 className="text-sm font-bold text-slate-900">Constraints</h2>
+                <h2 className="text-sm font-bold text-slate-900">Constraints & Test Suite</h2>
                 <ul className="list-disc pl-5 space-y-1 text-xs font-mono text-slate-700">
                   {currentProblem.constraints.map((c, idx) => (
                     <li key={idx}>{c}</li>
                   ))}
+                  <li>Test suite: 2 sample test cases + 3 hidden test cases (evaluated on Submit)</li>
                 </ul>
               </div>
             </div>

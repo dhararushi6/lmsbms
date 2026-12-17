@@ -206,13 +206,13 @@ export default function ContestDetailPage() {
                         <div>
                           <div className="text-sm font-semibold text-white">
                             {quizLocked
-                              ? `Pre-CIE 3 Qualifier Required (${quizCount} Hard MCQs)`
+                              ? `Pre-CIE 3 Qualifier Required (${quizCount} MCQs)`
                               : `Pre-CIE 3 Qualifier Passed (${quizAttempt.score}/${quizAttempt.total_questions})`}
                           </div>
                           <p className="text-xs text-text-secondary mt-0.5">
                             {quizLocked
-                              ? 'Complete the 20-question Hard MCQ quiz on Arrays, Stacks, Greedy & Math before entering the CIE 3 Arena.'
-                              : 'You have completed the 20-question Hard MCQ qualifier. Arena and problem solving are unlocked.'}
+                              ? 'Complete the 20-question MCQ quiz on Arrays, Stacks, Greedy & Math before entering the CIE 3 Arena.'
+                              : 'You have completed the 20-question MCQ qualifier. Arena and problem solving are unlocked.'}
                           </p>
                         </div>
                       </div>
