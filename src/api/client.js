@@ -1,5 +1,9 @@
 const TOKEN_KEY = 'demo_portal_token';
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const DEFAULT_PROD_API =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('vercel.app')
+    ? 'https://bmslms.onrender.com'
+    : '';
+const API_BASE = (import.meta.env.VITE_API_URL || DEFAULT_PROD_API).replace(/\/$/, '');
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);

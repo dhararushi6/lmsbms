@@ -4,12 +4,22 @@ import { ArrowDown, ArrowLeft, UserPlus } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
+const FALLBACK_GOOGLE_ACCOUNTS = [
+  { name: 'Manshi Kumari', email: 'manshikumari.cs24@bmsce.ac.in', initials: 'M', color: '#D94F1E' },
+  { name: 'Manshi Yadav', email: 'manshiyadav367@gmail.com', initials: 'M', color: '#2E7D32' },
+  { name: 'Anshika Gupta', email: 'anshikagupta.cs24@bmsce.ac.in', initials: 'A', color: '#7E57C2' },
+  { name: 'manshi ydv', email: 'manshiydv81@gmail.com', initials: 'm', color: '#689F38' },
+  { name: 'Lalit Kumar Sureliya', email: 'lalitkumar.cs24@bmsce.ac.in', initials: 'L', color: '#0097A7' },
+  { name: 'Anshika Ramesh', email: 'anshikaramesh.cs24@bmsce.ac.in', initials: 'A', color: '#00796B' },
+  { name: 'Bandita Agrawal', email: 'banditaagrawal.cs24@bmsce.ac.in', initials: 'B', color: '#558B2F' },
+];
+
 export default function GoogleAuthPage() {
   const { loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
-  const [accounts, setAccounts] = useState([]);
-  const [loadingList, setLoadingList] = useState(true);
+  const [accounts, setAccounts] = useState(FALLBACK_GOOGLE_ACCOUNTS);
+  const [loadingList, setLoadingList] = useState(false);
   const [signingInEmail, setSigningInEmail] = useState('');
   const [customMode, setCustomMode] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -18,7 +28,11 @@ export default function GoogleAuthPage() {
 
   useEffect(() => {
     apiFetch('/api/auth/google-accounts')
-      .then((res) => setAccounts(res.accounts || []))
+      .then((res) => {
+        if (Array.isArray(res.accounts) && res.accounts.length > 0) {
+          setAccounts(res.accounts);
+        }
+      })
       .catch(() => {})
       .finally(() => setLoadingList(false));
   }, []);
