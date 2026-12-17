@@ -176,7 +176,7 @@ export default function ArenaPage() {
   // Load saved draft or starter code when problem/language changes
   useEffect(() => {
     if (!currentProblem) return;
-    const draftKey = `arena_code_v2_${contestId}_${currentProblem.code}_${language}`;
+    const draftKey = `arena_code_v3_${contestId}_${currentProblem.code}_${language}`;
     const saved = localStorage.getItem(draftKey);
     const starter = currentProblem.starterCode?.[language] || '';
     setCode(saved !== null ? saved : starter);
@@ -191,7 +191,7 @@ export default function ArenaPage() {
   const handleCodeChange = (nextCode) => {
     setCode(nextCode);
     if (currentProblem) {
-      localStorage.setItem(`arena_code_v2_${contestId}_${currentProblem.code}_${language}`, nextCode);
+      localStorage.setItem(`arena_code_v3_${contestId}_${currentProblem.code}_${language}`, nextCode);
     }
   };
 
@@ -623,7 +623,13 @@ export default function ArenaPage() {
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                      currentProblem.difficulty === 'Intermediate'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
                     {currentProblem.difficulty}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">

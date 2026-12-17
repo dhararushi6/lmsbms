@@ -23,7 +23,6 @@ export default function PreContestQuizPage() {
   const [answers, setAnswers] = useState({});
   const [currentIdx, setCurrentIdx] = useState(0);
   const [attempt, setAttempt] = useState(null);
-  const [review, setReview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -39,15 +38,10 @@ export default function PreContestQuizPage() {
         setAttempt(res.attempt);
         if (res.attempt && res.questions?.length) {
           const initialAnswers = {};
-          const rev = res.questions.map((q) => {
+          res.questions.forEach((q) => {
             initialAnswers[String(q.question_number)] = q.selected_index;
-            return {
-              ...q,
-              is_correct: q.selected_index === q.correct_index,
-            };
           });
           setAnswers(initialAnswers);
-          setReview(rev);
         }
       })
       .catch((err) => {
@@ -90,7 +84,6 @@ export default function PreContestQuizPage() {
         body: JSON.stringify({ answers }),
       });
       setAttempt(res.attempt);
-      setReview(res.review);
       refreshUser();
     } catch (err) {
       setError(err.message);
@@ -184,10 +177,10 @@ export default function PreContestQuizPage() {
               <CheckCircle2 size={22} className="text-emerald-700 shrink-0 mt-0.5" />
               <div>
                 <div className="text-base font-bold text-emerald-950">
-                  Qualifier Completed — Score: {attempt.score} / {attempt.total_questions}
+                  Qualifier Completed
                 </div>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  Your CIE 3 Arena is now unlocked (+50 XP awarded). Review explanations below or enter the Arena.
+                  Your CIE 3 Coding Arena is now unlocked. Click Enter CIE 3 Arena to begin coding.
                 </p>
               </div>
             </div>
@@ -358,59 +351,32 @@ export default function PreContestQuizPage() {
             </div>
           </div>
         ) : (
-          /* Post-submission Detailed Review in matching light Code-Page theme */
-          <div className="space-y-4">
-            {review?.map((item) => (
-              <div
-                key={item.question_number}
-                className="rounded-card bg-white border border-arena-border p-5 space-y-3 shadow-arena-panel"
+          /* Quiz Submitted — no answers shown, direct option to enter Coding Arena */
+          <div className="rounded-card bg-white border border-arena-border p-8 text-center shadow-arena-panel space-y-4">
+            <CheckCircle2 size={40} className="text-emerald-600 mx-auto" />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">MCQ Qualifier Submitted</h2>
+              <p className="text-sm text-slate-600 mt-1">
+                Your responses have been recorded. You can now enter the CIE 3 Coding Arena.
+              </p>
+            </div>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(`/contests/${contestId}`)}
+                className="px-4 py-2 rounded-btn border border-arena-border bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-700">Q{item.question_number}</span>
-                    <span className="px-2 py-0.5 rounded-chip bg-slate-100 text-[11px] font-medium text-slate-700">
-                      {item.topic}
-                    </span>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      item.is_correct ? 'text-emerald-700' : 'text-red-600'
-                    }`}
-                  >
-                    {item.is_correct ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                    {item.is_correct ? 'Correct' : 'Incorrect'}
-                  </span>
-                </div>
-
-                <p className="text-sm font-medium text-slate-900">{item.question_text}</p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {item.options.map((opt, idx) => {
-                    const isCorrectOpt = idx === item.correct_index;
-                    const isSelectedOpt = idx === item.selected_index;
-                    return (
-                      <div
-                        key={idx}
-                        className={`p-2.5 rounded-btn border ${
-                          isCorrectOpt
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-medium'
-                            : isSelectedOpt
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : 'bg-arena-subtle border-arena-border text-slate-700'
-                        }`}
-                      >
-                        <strong className="mr-1.5">{String.fromCharCode(65 + idx)}.</strong>
-                        {opt}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="p-3 rounded-btn bg-arena-muted border border-arena-border text-xs text-slate-700">
-                  <strong className="text-slate-900">Explanation:</strong> {item.explanation}
-                </div>
-              </div>
-            ))}
+                Back to Contest
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/contests/${contestId}/arena/A`)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-btn bg-brand-submit hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold"
+              >
+                <Play size={15} />
+                <span>Enter CIE 3 Arena</span>
+              </button>
+            </div>
           </div>
         )}
       </main>

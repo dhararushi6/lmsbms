@@ -80,7 +80,7 @@ const EASY_LEETCODE_PROBLEMS = [
     code: 'A',
     title: '1. Two Sum',
     topic: 'Arrays & Hashing',
-    difficulty: 'Easy',
+    difficulty: 'Beginner',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
@@ -169,167 +169,9 @@ int main() {
   },
   {
     code: 'B',
-    title: '20. Valid Parentheses',
-    topic: 'Stacks & Parsing',
-    difficulty: 'Easy',
-    points: 100,
-    time_limit_sec: 2,
-    memory_limit_mb: 256,
-    description:
-      "Given a string `s` containing just the characters `'('`, `')'`, `'{'`, `'}'`, `'['` and `']'`, determine if the input string is valid.\n\nAn input string is valid if:\n1. Open brackets must be closed by the same type of brackets.\n2. Open brackets must be closed in the correct order.\n3. Every close bracket has a corresponding open bracket of the same type.",
-    examples: [
-      {
-        label: 'Example 1',
-        displayInput: 's = "()"',
-        displayOutput: 'true',
-        input: '()',
-        output: 'true',
-        explanation: '',
-      },
-      {
-        label: 'Example 2',
-        displayInput: 's = "(]"',
-        displayOutput: 'false',
-        input: '(]',
-        output: 'false',
-        explanation: '',
-      },
-    ],
-    constraints: ['1 <= s.length <= 10^4', "s consists of parentheses only '()[]{}'."],
-    starterCode: {
-      Python: `import sys
-
-def solve():
-    s = sys.stdin.read().strip()
-    if not s:
-        return
-
-    # TODO: print "true" if valid else "false"
-    pass
-
-if __name__ == "__main__":
-    solve()
-`,
-      JavaScript: `const fs = require('fs');
-
-function solve() {
-  const s = fs.readFileSync(0, 'utf8').trim();
-
-  // TODO: print "true" if valid else "false"
-}
-
-solve();
-`,
-      'C++': `#include <iostream>
-#include <string>
-using namespace std;
-
-int main() {
-    string s;
-    if (!(cin >> s)) return 0;
-
-    // TODO: print "true" if valid else "false"
-    return 0;
-}
-`,
-    },
-    testCases: [
-      { input: '()', expected: 'true', isSample: true },
-      { input: '(]', expected: 'false', isSample: true },
-      { input: '()[]{}', expected: 'true', isSample: false },
-      { input: '([{}])', expected: 'true', isSample: false },
-      { input: '([)]', expected: 'false', isSample: false },
-    ],
-  },
-  {
-    code: 'C',
-    title: '121. Best Time to Buy and Sell Stock',
-    topic: 'Greedy & Stock DP',
-    difficulty: 'Easy',
-    points: 100,
-    time_limit_sec: 2,
-    memory_limit_mb: 256,
-    description:
-      'You are given an array `prices` where `prices[i]` is the price of a given stock on the `i`-th day.\n\nYou want to maximize your profit by choosing a **single day** to buy one stock and choosing a **different day in the future** to sell that stock.\n\nReturn the maximum profit you can achieve from this transaction. If you cannot achieve any profit, return `0`.',
-    examples: [
-      {
-        label: 'Example 1',
-        displayInput: 'prices = [7,1,5,3,6,4]',
-        displayOutput: '5',
-        input: '6\n7 1 5 3 6 4',
-        output: '5',
-        explanation: 'Buy on day 2 (price = 1) and sell on day 5 (price = 6), profit = 6-1 = 5. Note that buying on day 2 and selling on day 1 is not allowed because you must buy before you sell.',
-      },
-      {
-        label: 'Example 2',
-        displayInput: 'prices = [7,6,4,3,1]',
-        displayOutput: '0',
-        input: '5\n7 6 4 3 1',
-        output: '0',
-        explanation: 'In this case, no transactions are done and the max profit = 0.',
-      },
-    ],
-    constraints: [
-      '1 <= prices.length <= 10^5',
-      '0 <= prices[i] <= 10^4',
-    ],
-    starterCode: {
-      Python: `import sys
-
-def solve():
-    data = sys.stdin.read().split()
-    if not data:
-        return
-    n = int(data[0])
-    prices = [int(x) for x in data[1:1 + n]]
-
-    # TODO: print the maximum profit
-    pass
-
-if __name__ == "__main__":
-    solve()
-`,
-      JavaScript: `const fs = require('fs');
-
-function solve() {
-  const data = fs.readFileSync(0, 'utf8').trim().split(/\\s+/);
-  if (!data[0]) return;
-  const n = Number(data[0]);
-  const prices = data.slice(1, 1 + n).map(Number);
-
-  // TODO: print the maximum profit
-}
-
-solve();
-`,
-      'C++': `#include <iostream>
-#include <vector>
-using namespace std;
-
-int main() {
-    int n;
-    if (!(cin >> n)) return 0;
-    vector<long long> prices(n);
-    for (int i = 0; i < n; i++) cin >> prices[i];
-
-    // TODO: print the maximum profit
-    return 0;
-}
-`,
-    },
-    testCases: [
-      { input: '6\n7 1 5 3 6 4', expected: '5', isSample: true },
-      { input: '5\n7 6 4 3 1', expected: '0', isSample: true },
-      { input: '4\n1 2 3 4', expected: '3', isSample: false },
-      { input: '1\n10', expected: '0', isSample: false },
-      { input: '6\n9 2 8 1 5 10', expected: '9', isSample: false },
-    ],
-  },
-  {
-    code: 'D',
     title: '9. Palindrome Number',
     topic: 'Math & Number Logic',
-    difficulty: 'Easy',
+    difficulty: 'Beginner',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
@@ -397,6 +239,175 @@ int main() {
       { input: '10', expected: 'false', isSample: false },
       { input: '12321', expected: 'true', isSample: false },
       { input: '0', expected: 'true', isSample: false },
+    ],
+  },
+  {
+    code: 'C',
+    title: '150. Evaluate Reverse Polish Notation',
+    topic: 'Stacks & Parsing',
+    difficulty: 'Intermediate',
+    points: 100,
+    time_limit_sec: 2,
+    memory_limit_mb: 256,
+    description:
+      'You are given an array of strings `tokens` that represents an arithmetic expression in a **Reverse Polish Notation**.\n\nEvaluate the expression. Return an integer that represents the value of the expression.\n\nNote that:\n- The valid operators are `+`, `-`, `*`, and `/`.\n- Each operand may be an integer or another expression.\n- The division between two integers always **truncates toward zero**.\n- There will not be any division by zero.\n- Input format: Line 1 = `n` (number of tokens), Line 2 = `n` space-separated tokens.',
+    examples: [
+      {
+        label: 'Example 1',
+        displayInput: 'tokens = ["2","1","+","3","*"]',
+        displayOutput: '9',
+        input: '5\n2 1 + 3 *',
+        output: '9',
+        explanation: '((2 + 1) * 3) = 9',
+      },
+      {
+        label: 'Example 2',
+        displayInput: 'tokens = ["4","13","5","/","+"]',
+        displayOutput: '6',
+        input: '5\n4 13 5 / +',
+        output: '6',
+        explanation: '(4 + (13 / 5)) = 6',
+      },
+    ],
+    constraints: [
+      '1 <= tokens.length <= 10^4',
+      'tokens[i] is either an operator: "+", "-", "*", or "/", or an integer in the range [-200, 200].',
+    ],
+    starterCode: {
+      Python: `import sys
+
+def solve():
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    n = int(data[0])
+    tokens = data[1:1 + n]
+
+    # TODO: evaluate Reverse Polish Notation and print the integer result
+    pass
+
+if __name__ == "__main__":
+    solve()
+`,
+      JavaScript: `const fs = require('fs');
+
+function solve() {
+  const data = fs.readFileSync(0, 'utf8').trim().split(/\\s+/);
+  if (!data[0]) return;
+  const n = Number(data[0]);
+  const tokens = data.slice(1, 1 + n);
+
+  // TODO: evaluate Reverse Polish Notation and print the integer result
+}
+
+solve();
+`,
+      'C++': `#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    if (!(cin >> n)) return 0;
+    vector<string> tokens(n);
+    for (int i = 0; i < n; i++) cin >> tokens[i];
+
+    // TODO: evaluate Reverse Polish Notation and print the integer result
+    return 0;
+}
+`,
+    },
+    testCases: [
+      { input: '5\n2 1 + 3 *', expected: '9', isSample: true },
+      { input: '5\n4 13 5 / +', expected: '6', isSample: true },
+      { input: '13\n10 6 9 3 + -11 * / * 17 + 5 +', expected: '22', isSample: false },
+      { input: '3\n3 -4 +', expected: '-1', isSample: false },
+      { input: '5\n5 1 2 + 4 * +', expected: '17', isSample: false },
+    ],
+  },
+  {
+    code: 'D',
+    title: '122. Best Time to Buy and Sell Stock II',
+    topic: 'Greedy & Stock DP',
+    difficulty: 'Intermediate',
+    points: 100,
+    time_limit_sec: 2,
+    memory_limit_mb: 256,
+    description:
+      'You are given an integer array `prices` where `prices[i]` is the price of a given stock on the `i`-th day.\n\nOn each day, you may decide to buy and/or sell the stock. You can only hold **at most one** share of the stock at any time. However, you can buy it then immediately sell it on the **same day**.\n\nFind and return the **maximum** profit you can achieve.\n\nInput format: Line 1 = `n`, Line 2 = `n` space-separated integers.',
+    examples: [
+      {
+        label: 'Example 1',
+        displayInput: 'prices = [7,1,5,3,6,4]',
+        displayOutput: '7',
+        input: '6\n7 1 5 3 6 4',
+        output: '7',
+        explanation: 'Buy on day 2 (price = 1) and sell on day 3 (price = 5), profit = 4. Then buy on day 4 (price = 3) and sell on day 5 (price = 6), profit = 3. Total profit = 4 + 3 = 7.',
+      },
+      {
+        label: 'Example 2',
+        displayInput: 'prices = [1,2,3,4,5]',
+        displayOutput: '4',
+        input: '5\n1 2 3 4 5',
+        output: '4',
+        explanation: 'Buy on day 1 (price = 1) and sell on day 5 (price = 5), profit = 5 - 1 = 4.',
+      },
+    ],
+    constraints: [
+      '1 <= prices.length <= 3 * 10^4',
+      '0 <= prices[i] <= 10^4',
+    ],
+    starterCode: {
+      Python: `import sys
+
+def solve():
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    n = int(data[0])
+    prices = [int(x) for x in data[1:1 + n]]
+
+    # TODO: print the maximum profit achievable
+    pass
+
+if __name__ == "__main__":
+    solve()
+`,
+      JavaScript: `const fs = require('fs');
+
+function solve() {
+  const data = fs.readFileSync(0, 'utf8').trim().split(/\\s+/);
+  if (!data[0]) return;
+  const n = Number(data[0]);
+  const prices = data.slice(1, 1 + n).map(Number);
+
+  // TODO: print the maximum profit achievable
+}
+
+solve();
+`,
+      'C++': `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    if (!(cin >> n)) return 0;
+    vector<long long> prices(n);
+    for (int i = 0; i < n; i++) cin >> prices[i];
+
+    // TODO: print the maximum profit achievable
+    return 0;
+}
+`,
+    },
+    testCases: [
+      { input: '6\n7 1 5 3 6 4', expected: '7', isSample: true },
+      { input: '5\n1 2 3 4 5', expected: '4', isSample: true },
+      { input: '5\n7 6 4 3 1', expected: '0', isSample: false },
+      { input: '1\n5', expected: '0', isSample: false },
+      { input: '4\n2 1 4 9', expected: '8', isSample: false },
     ],
   },
 ];
@@ -614,6 +625,7 @@ export function seedDatabase() {
     ON CONFLICT(contest_id, code) DO UPDATE SET
       title = excluded.title,
       topic = excluded.topic,
+      difficulty = excluded.difficulty,
       description = excluded.description,
       examples_json = excluded.examples_json,
       constraints_json = excluded.constraints_json,

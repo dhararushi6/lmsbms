@@ -207,7 +207,7 @@ export default function ContestDetailPage() {
                           <div className="text-sm font-semibold text-white">
                             {quizLocked
                               ? `Pre-CIE 3 Qualifier Required (${quizCount} MCQs)`
-                              : `Pre-CIE 3 Qualifier Passed (${quizAttempt.score}/${quizAttempt.total_questions})`}
+                              : 'Pre-CIE 3 Qualifier Completed'}
                           </div>
                           <p className="text-xs text-text-secondary mt-0.5">
                             {quizLocked
