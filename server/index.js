@@ -65,6 +65,11 @@ function getLevelProgress(xp) {
   };
 }
 
+// ---------- HEALTH CHECK ----------
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'bmsce-lms-api' });
+});
+
 // ---------- AUTH ----------
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body || {};

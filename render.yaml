@@ -1,8 +1,9 @@
 services:
   - type: web
-    name: bmsce-lms
+    name: bmsce-lms-api
     runtime: docker
     plan: free
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
