@@ -1,9 +1,17 @@
 const TOKEN_KEY = 'demo_portal_token';
-const DEFAULT_PROD_API =
-  typeof window !== 'undefined' && window.location.hostname.endsWith('vercel.app')
-    ? 'https://bmslms.onrender.com'
-    : '';
-const API_BASE = (import.meta.env.VITE_API_URL || DEFAULT_PROD_API).replace(/\/$/, '');
+
+function resolveApiBase() {
+  let raw = (import.meta.env.VITE_API_URL || '').trim();
+  if (raw && !/^https?:\/\//i.test(raw)) {
+    raw = `https://${raw}`;
+  }
+  if ((!raw || raw.includes('vercel.app')) && typeof window !== 'undefined' && window.location.hostname.endsWith('vercel.app')) {
+    return 'https://bmslms.onrender.com';
+  }
+  return raw.replace(/\/$/, '');
+}
+
+const API_BASE = resolveApiBase();
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -38,4 +46,3 @@ export async function apiFetch(path, options = {}) {
   }
   return data;
 }
-
