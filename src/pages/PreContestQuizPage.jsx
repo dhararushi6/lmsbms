@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
   Play,
   ShieldAlert,
-  XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -95,7 +93,7 @@ export default function PreContestQuizPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-white text-slate-900 flex items-center justify-center text-sm font-medium">
-        Loading Pre-CIE 3 MCQ Quiz...
+        Loading CIE 3 MCQ Quiz...
       </div>
     );
   }
@@ -125,7 +123,7 @@ export default function PreContestQuizPage() {
             <ArrowLeft size={16} />
           </button>
           <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
-            {contest.arena_title || contest.title} — Pre-CIE 3 MCQ Qualifier
+            {contest.arena_title || contest.title} — CIE 3 MCQ Qualifier
           </span>
           <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-semibold shrink-0">
             {questions.length} MCQs
@@ -159,14 +157,6 @@ export default function PreContestQuizPage() {
           )}
         </div>
       </header>
-
-      {/* Amber Info Banner matching Code Arena page */}
-      <div className="shrink-0 bg-warn-bg border-b border-warn-border text-warn-text px-4 py-1.5 text-xs flex items-center gap-2">
-        <AlertTriangle size={14} className="shrink-0" />
-        <span>
-          Complete all {questions.length} MCQs (Arrays & Hashing, Stacks & Parsing, Greedy & Stock DP, Math & Number Logic) to unlock the CIE 3 Coding Arena.
-        </span>
-      </div>
 
       {/* Main Content */}
       <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5">

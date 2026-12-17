@@ -153,10 +153,6 @@ export default function ContestDetailPage() {
                   : `Contest ${contest.status.toUpperCase()} — Practice mode enabled`}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-text-primary font-medium">
-              <Clock size={14} className="text-text-secondary" />
-              <span>2h 00m contest window</span>
-            </div>
           </div>
 
           {/* Main 2-column grid */}
@@ -206,8 +202,8 @@ export default function ContestDetailPage() {
                         <div>
                           <div className="text-sm font-semibold text-white">
                             {quizLocked
-                              ? `Pre-CIE 3 Qualifier Required (${quizCount} MCQs)`
-                              : 'Pre-CIE 3 Qualifier Completed'}
+                              ? `CIE 3 Qualifier Required (${quizCount} MCQs)`
+                              : 'CIE 3 Qualifier Completed'}
                           </div>
                           <p className="text-xs text-text-secondary mt-0.5">
                             {quizLocked

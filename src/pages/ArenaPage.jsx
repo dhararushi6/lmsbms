@@ -1325,7 +1325,7 @@ export default function ArenaPage() {
                     : `${finalScoreSummary.totalSubmissions}`}
                 </div>
                 <div className="text-[11px] font-medium text-blue-900 mt-0.5">
-                  {finalScoreSummary.quizScore !== null ? 'Pre-CIE 3 Quiz' : 'Submissions'}
+                  {finalScoreSummary.quizScore !== null ? 'CIE 3 Quiz' : 'Submissions'}
                 </div>
               </div>
             </div>
