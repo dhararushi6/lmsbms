@@ -78,26 +78,30 @@ export const GOOGLE_ACCOUNTS = [
 const EASY_LEETCODE_PROBLEMS = [
   {
     code: 'A',
-    title: 'Two Sum',
-    topic: 'ALGORITHMIC',
+    title: '1. Two Sum',
+    topic: 'Arrays & Hashing',
     difficulty: 'Easy',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
     description:
-      'Given an array of integers `nums` and an integer `target`, return the 0-based indices of the two numbers such that they add up to `target`.\n\nYou may assume that each input would have **exactly one solution**, and you may not use the same element twice.\n\nPrint the two indices separated by a space (smaller index first).',
+      'Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.\n\nYou may assume that each input would have **exactly one solution**, and you may not use the same element twice.\n\nYou can return the answer in any order (for stdin/stdout grading, print the two 0-based indices separated by a space).',
     examples: [
       {
         label: 'Example 1',
+        displayInput: 'nums = [2,7,11,15], target = 9',
+        displayOutput: '[0,1]',
         input: '4\n2 7 11 15\n9',
         output: '0 1',
-        explanation: 'Because nums[0] + nums[1] == 9, we print 0 1.',
+        explanation: 'Because nums[0] + nums[1] == 9, we return [0, 1].',
       },
       {
         label: 'Example 2',
+        displayInput: 'nums = [3,2,4], target = 6',
+        displayOutput: '[1,2]',
         input: '3\n3 2 4\n6',
         output: '1 2',
-        explanation: 'Because nums[1] + nums[2] == 6, we print 1 2.',
+        explanation: 'Because nums[1] + nums[2] == 6, we return [1, 2].',
       },
     ],
     constraints: [
@@ -105,7 +109,7 @@ const EASY_LEETCODE_PROBLEMS = [
       '-10^9 <= nums[i] <= 10^9',
       '-10^9 <= target <= 10^9',
       'Only one valid answer exists.',
-      'Input format: Line 1 = n, Line 2 = n space-separated integers, Line 3 = target.',
+      'Follow-up: Can you come up with an algorithm that is less than O(n^2) time complexity?',
     ],
     starterCode: {
       Python: `import sys
@@ -165,17 +169,31 @@ int main() {
   },
   {
     code: 'B',
-    title: 'Valid Parentheses',
-    topic: 'DATA STRUCTURE',
+    title: '20. Valid Parentheses',
+    topic: 'Stacks & Parsing',
     difficulty: 'Easy',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
     description:
-      "Given a string `s` containing just the characters `'('`, `')'`, `'{'`, `'}'`, `'['` and `']'`, determine if the input string is valid.\n\nAn input string is valid if:\n1. Open brackets must be closed by the same type of brackets.\n2. Open brackets must be closed in the correct order.\n3. Every close bracket has a corresponding open bracket of the same type.\n\nPrint `true` if valid, otherwise print `false`.",
+      "Given a string `s` containing just the characters `'('`, `')'`, `'{'`, `'}'`, `'['` and `']'`, determine if the input string is valid.\n\nAn input string is valid if:\n1. Open brackets must be closed by the same type of brackets.\n2. Open brackets must be closed in the correct order.\n3. Every close bracket has a corresponding open bracket of the same type.",
     examples: [
-      { label: 'Example 1', input: '()', output: 'true', explanation: 'Single matching round bracket pair.' },
-      { label: 'Example 2', input: '(]', output: 'false', explanation: 'Opening "(" does not match closing "]".' },
+      {
+        label: 'Example 1',
+        displayInput: 's = "()"',
+        displayOutput: 'true',
+        input: '()',
+        output: 'true',
+        explanation: '',
+      },
+      {
+        label: 'Example 2',
+        displayInput: 's = "(]"',
+        displayOutput: 'false',
+        input: '(]',
+        output: 'false',
+        explanation: '',
+      },
     ],
     constraints: ['1 <= s.length <= 10^4', "s consists of parentheses only '()[]{}'."],
     starterCode: {
@@ -225,23 +243,27 @@ int main() {
   },
   {
     code: 'C',
-    title: 'Best Time to Buy and Sell Stock',
-    topic: 'ALGORITHMIC',
+    title: '121. Best Time to Buy and Sell Stock',
+    topic: 'Greedy & Stock DP',
     difficulty: 'Easy',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
     description:
-      'You are given an array `prices` where `prices[i]` is the price of a given stock on the `i`-th day.\n\nYou want to maximize your profit by choosing a **single day** to buy one stock and choosing a **different day in the future** to sell that stock.\n\nPrint the maximum profit you can achieve from this transaction. If you cannot achieve any profit, print `0`.',
+      'You are given an array `prices` where `prices[i]` is the price of a given stock on the `i`-th day.\n\nYou want to maximize your profit by choosing a **single day** to buy one stock and choosing a **different day in the future** to sell that stock.\n\nReturn the maximum profit you can achieve from this transaction. If you cannot achieve any profit, return `0`.',
     examples: [
       {
         label: 'Example 1',
+        displayInput: 'prices = [7,1,5,3,6,4]',
+        displayOutput: '5',
         input: '6\n7 1 5 3 6 4',
         output: '5',
-        explanation: 'Buy on day 2 (price = 1) and sell on day 5 (price = 6), profit = 6 - 1 = 5.',
+        explanation: 'Buy on day 2 (price = 1) and sell on day 5 (price = 6), profit = 6-1 = 5. Note that buying on day 2 and selling on day 1 is not allowed because you must buy before you sell.',
       },
       {
         label: 'Example 2',
+        displayInput: 'prices = [7,6,4,3,1]',
+        displayOutput: '0',
         input: '5\n7 6 4 3 1',
         output: '0',
         explanation: 'In this case, no transactions are done and the max profit = 0.',
@@ -250,7 +272,6 @@ int main() {
     constraints: [
       '1 <= prices.length <= 10^5',
       '0 <= prices[i] <= 10^4',
-      'Input format: Line 1 = n, Line 2 = n space-separated integers.',
     ],
     starterCode: {
       Python: `import sys
@@ -306,19 +327,33 @@ int main() {
   },
   {
     code: 'D',
-    title: 'Palindrome Number',
-    topic: 'ALGORITHMIC',
+    title: '9. Palindrome Number',
+    topic: 'Math & Number Logic',
     difficulty: 'Easy',
     points: 100,
     time_limit_sec: 2,
     memory_limit_mb: 256,
     description:
-      'Given an integer `x`, print `true` if `x` is a palindrome, and `false` otherwise.\n\nAn integer is a palindrome when it reads the same forward and backward (for example, `121` is a palindrome while `-121` and `10` are not).',
+      'Given an integer `x`, return `true` if `x` is a palindrome, and `false` otherwise.\n\nAn integer is a **palindrome** when it reads the same forward and backward (for example, `121` is a palindrome while `123` is not).',
     examples: [
-      { label: 'Example 1', input: '121', output: 'true', explanation: '121 reads as 121 from left to right and from right to left.' },
-      { label: 'Example 2', input: '-121', output: 'false', explanation: 'From left to right it reads -121. From right to left it becomes 121-.' },
+      {
+        label: 'Example 1',
+        displayInput: 'x = 121',
+        displayOutput: 'true',
+        input: '121',
+        output: 'true',
+        explanation: '121 reads as 121 from left to right and from right to left.',
+      },
+      {
+        label: 'Example 2',
+        displayInput: 'x = -121',
+        displayOutput: 'false',
+        input: '-121',
+        output: 'false',
+        explanation: 'From left to right, it reads -121. From right to left, it becomes 121-. Therefore it is not a palindrome.',
+      },
     ],
-    constraints: ['-2^31 <= x <= 2^31 - 1'],
+    constraints: ['-2^31 <= x <= 2^31 - 1', 'Follow up: Could you solve it without converting the integer to a string?'],
     starterCode: {
       Python: `import sys
 
@@ -577,6 +612,9 @@ export function seedDatabase() {
     INSERT INTO problems (contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb, description, examples_json, constraints_json, starter_code_json, test_cases_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(contest_id, code) DO UPDATE SET
+      title = excluded.title,
+      topic = excluded.topic,
+      description = excluded.description,
       examples_json = excluded.examples_json,
       constraints_json = excluded.constraints_json,
       starter_code_json = excluded.starter_code_json,

@@ -316,6 +316,7 @@ export default function ArenaPage() {
 
   const handleSubmit = async () => {
     if (!currentProblem) return;
+    setIsFullscreenEditor(false);
     setSubmitting(true);
     setConsoleTab('output');
     try {
@@ -635,54 +636,64 @@ export default function ArenaPage() {
                 </div>
               </div>
 
-              {/* Description Prose */}
-              <div className="text-sm text-slate-800 leading-relaxed whitespace-pre-line">
-                {currentProblem.description}
+              {/* Description Prose (LeetCode inline code & bold formatting) */}
+              <div className="text-sm text-slate-800 leading-relaxed space-y-3">
+                {currentProblem.description.split('\n\n').map((para, pIdx) => (
+                  <p key={pIdx} className="whitespace-pre-line">
+                    {para.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+                      if (part.startsWith('**') && part.endsWith('**')) {
+                        return <strong key={i} className="font-semibold text-slate-950">{part.slice(2, -2)}</strong>;
+                      }
+                      if (part.startsWith('`') && part.endsWith('`')) {
+                        return (
+                          <code
+                            key={i}
+                            className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[12px] text-slate-800"
+                          >
+                            {part.slice(1, -1)}
+                          </code>
+                        );
+                      }
+                      return part;
+                    })}
+                  </p>
+                ))}
               </div>
 
-              {/* Sample Walkthrough / Examples (matches Screenshot 11 & 13 style) */}
-              <div className="space-y-3">
-                <h2 className="text-sm font-bold text-slate-900">Sample Walkthrough</h2>
-                <div className="space-y-3">
-                  {currentProblem.examples.map((ex, i) => (
-                    <div
-                      key={i}
-                      className="rounded-btn bg-arena-muted border border-arena-border p-3.5 font-mono text-xs text-slate-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="font-sans font-semibold text-slate-700">{ex.label}</div>
-                        <button
-                          type="button"
-                          disabled={running}
-                          onClick={() => handleRunSingleTest(i)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-arena-border hover:border-blue-400 text-[11px] font-sans font-semibold text-slate-700"
-                        >
-                          <Play size={10} />
-                          Run Case
-                        </button>
+              {/* LeetCode-style Examples */}
+              <div className="space-y-4">
+                {currentProblem.examples.map((ex, i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-bold text-slate-900">{ex.label}:</h2>
+                      <button
+                        type="button"
+                        disabled={running}
+                        onClick={() => handleRunSingleTest(i)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-arena-border hover:border-blue-400 text-[11px] font-sans font-semibold text-slate-700"
+                      >
+                        <Play size={10} />
+                        Run Case
+                      </button>
+                    </div>
+                    <div className="border-l-2 border-slate-300 pl-3.5 py-0.5 font-mono text-xs text-slate-800 space-y-1">
+                      <div>
+                        <strong className="font-sans text-slate-900">Input:</strong>{' '}
+                        <span>{ex.displayInput || ex.input.replace(/\n/g, ' | ')}</span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <div className="text-[11px] uppercase text-slate-500 font-sans mb-1">Input</div>
-                          <pre className="bg-white border border-arena-border rounded p-2 whitespace-pre-wrap">
-                            {ex.input}
-                          </pre>
-                        </div>
-                        <div>
-                          <div className="text-[11px] uppercase text-slate-500 font-sans mb-1">Output</div>
-                          <pre className="bg-white border border-arena-border rounded p-2 whitespace-pre-wrap">
-                            {ex.output}
-                          </pre>
-                        </div>
+                      <div>
+                        <strong className="font-sans text-slate-900">Output:</strong>{' '}
+                        <span>{ex.displayOutput || ex.output}</span>
                       </div>
                       {ex.explanation && (
-                        <div className="font-sans text-xs text-slate-600 pt-0.5">
-                          <strong className="text-slate-800">Explanation:</strong> {ex.explanation}
+                        <div>
+                          <strong className="font-sans text-slate-900">Explanation:</strong>{' '}
+                          <span className="font-sans text-slate-700">{ex.explanation}</span>
                         </div>
                       )}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
 
               {/* Constraints */}
@@ -711,34 +722,48 @@ export default function ArenaPage() {
         )}
 
         {/* Right Pane: Code Editor + Bottom Test Console */}
-        <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
+        <section className={`flex-1 flex flex-col min-w-0 min-h-0 ${isFullscreenEditor ? 'bg-black' : 'bg-white'}`}>
           {/* Action Bar: Language + Run Sample Tests + Submit */}
-          <div className="h-11 shrink-0 bg-arena-subtle border-b border-arena-border px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div
+            className={`h-11 shrink-0 border-b px-3 sm:px-4 flex items-center justify-between gap-2 ${
+              isFullscreenEditor ? 'bg-[#0A0A0A] border-neutral-800' : 'bg-arena-subtle border-arena-border'
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn bg-white border border-arena-border text-xs font-medium text-slate-800">
-                <Code2 size={14} className="text-slate-500" />
+              <div
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border text-xs font-medium ${
+                  isFullscreenEditor
+                    ? 'bg-[#141414] border-neutral-700 text-neutral-100'
+                    : 'bg-white border-arena-border text-slate-800'
+                }`}
+              >
+                <Code2 size={14} className={isFullscreenEditor ? 'text-neutral-400' : 'text-slate-500'} />
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className="bg-transparent focus:outline-none font-medium text-slate-800"
+                  className={`bg-transparent focus:outline-none font-medium ${
+                    isFullscreenEditor ? 'text-neutral-100' : 'text-slate-800'
+                  }`}
                 >
-                  <option value="Python">Python</option>
-                  <option value="JavaScript">JavaScript</option>
-                  <option value="C++">C++</option>
+                  <option value="Python" className="text-slate-900">Python</option>
+                  <option value="JavaScript" className="text-slate-900">JavaScript</option>
+                  <option value="C++" className="text-slate-900">C++</option>
                 </select>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={running || submitting}
-                onClick={handleRunSampleTests}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-btn bg-white border border-arena-border hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-50"
-              >
-                <Play size={13} />
-                <span>{running ? 'Running...' : 'Run sample tests'}</span>
-              </button>
+              {!isFullscreenEditor && (
+                <button
+                  type="button"
+                  disabled={running || submitting}
+                  onClick={handleRunSampleTests}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-btn bg-white border border-arena-border hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-50"
+                >
+                  <Play size={13} />
+                  <span>{running ? 'Running...' : 'Run sample tests'}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -753,11 +778,17 @@ export default function ArenaPage() {
           </div>
 
           {/* Editor Utility Strip */}
-          <div className="h-8 shrink-0 bg-white border-b border-arena-border px-3 flex items-center justify-end gap-2 text-slate-500">
+          <div
+            className={`h-8 shrink-0 border-b px-3 flex items-center justify-end gap-2 ${
+              isFullscreenEditor
+                ? 'bg-[#050505] border-neutral-800 text-neutral-400'
+                : 'bg-white border-arena-border text-slate-500'
+            }`}
+          >
             <button
               type="button"
               onClick={() => handleCodeChange(currentProblem.starterCode?.[language] || '')}
-              className="p-1 rounded hover:bg-slate-100 hover:text-slate-900"
+              className={`p-1 rounded ${isFullscreenEditor ? 'hover:bg-neutral-800 hover:text-white' : 'hover:bg-slate-100 hover:text-slate-900'}`}
               title="Reset to starter template"
             >
               <RotateCcw size={13} />
@@ -775,16 +806,16 @@ export default function ArenaPage() {
                   return next;
                 });
               }}
-              className="p-1 rounded hover:bg-slate-100 hover:text-slate-900"
+              className={`p-1 rounded ${isFullscreenEditor ? 'hover:bg-neutral-800 hover:text-white' : 'hover:bg-slate-100 hover:text-slate-900'}`}
               title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Fullscreen coding mode'}
             >
               {isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
           </div>
 
-          {/* Dark Code Editor */}
-          <div className="flex-1 min-h-[180px] bg-editor-bg text-slate-100 font-mono text-[13px] leading-6 flex overflow-auto relative">
-            <div className="bg-editor-gutter text-slate-500 select-none text-right py-3 px-3 shrink-0 border-r border-slate-800">
+          {/* Full Black Code Editor */}
+          <div className="flex-1 min-h-[180px] bg-black text-slate-100 font-mono text-[13px] leading-6 flex overflow-auto relative">
+            <div className="bg-[#080808] text-neutral-500 select-none text-right py-3 px-3 shrink-0 border-r border-neutral-900">
               {Array.from({ length: lineCount }, (_, i) => (
                 <div key={i}>{i + 1}</div>
               ))}
@@ -810,11 +841,12 @@ export default function ArenaPage() {
                 }
               }}
               spellCheck={false}
-              className="flex-1 bg-transparent text-slate-100 p-3 resize-none focus:outline-none font-mono text-[13px] leading-6 whitespace-pre overflow-x-auto"
+              className="flex-1 bg-black text-slate-100 p-3 resize-none focus:outline-none font-mono text-[13px] leading-6 whitespace-pre overflow-x-auto"
             />
           </div>
 
-          {/* Bottom Test & Output Console (matches Screenshots 11-13) */}
+          {/* Bottom Test & Output Console (hidden while in Fullscreen coding mode) */}
+          {!isFullscreenEditor && (
           <div className="h-56 shrink-0 bg-white border-t border-arena-border flex flex-col">
             <div className="h-9 shrink-0 bg-arena-subtle border-b border-arena-border px-4 flex items-center justify-between gap-4 text-xs font-medium">
               <div className="flex items-center gap-5 h-full">
@@ -1117,6 +1149,7 @@ export default function ArenaPage() {
               )}
             </div>
           </div>
+          )}
         </section>
       </div>
 
