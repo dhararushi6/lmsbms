@@ -1,0 +1,67 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        canvas: '#090D16',
+        surface: '#0F1623',
+        elevated: '#151E2E',
+        thumb: '#172738',
+        'border-subtle': '#1E293B',
+        'border-hover': '#263349',
+        'text-primary': '#F8FAFC',
+        'text-secondary': '#94A3B8',
+        'text-muted': '#64748B',
+        'arena-bg': '#FFFFFF',
+        'arena-subtle': '#F8FAFC',
+        'arena-muted': '#F1F5F9',
+        'arena-border': '#E2E8F0',
+        'editor-bg': '#1B212C',
+        'editor-gutter': '#161B24',
+        'brand-blue': '#1EA7FD',
+        'brand-blue-hover': '#0D94E8',
+        'brand-submit': '#1D4ED8',
+        'accent-gold': '#F59E0B',
+        'accent-gold-bright': '#EAB308',
+        'accent-flame': '#F97316',
+        'accent-green': '#22C55E',
+        'accent-amber': '#FB923C',
+        'accent-red': '#EF4444',
+        'warn-bg': '#FEF3C7',
+        'warn-border': '#FDE68A',
+        'warn-text': '#78350F',
+      },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['JetBrains Mono', 'Fira Code', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      fontSize: {
+        hero: ['3.375rem', { lineHeight: '1.1', letterSpacing: '-0.025em', fontWeight: '800' }],
+        'page-title': ['1.625rem', { lineHeight: '1.25', fontWeight: '700' }],
+        'section-title': ['1.125rem', { lineHeight: '1.35', fontWeight: '600' }],
+        eyebrow: ['0.6875rem', { lineHeight: '1.2', letterSpacing: '0.06em', fontWeight: '600' }],
+      },
+      borderRadius: {
+        chip: '6px',
+        btn: '8px',
+        card: '12px',
+        feature: '16px',
+      },
+      boxShadow: {
+        'dark-card': '0 1px 2px rgba(0, 0, 0, 0.3)',
+        'kpi-card': '0 8px 20px -4px rgba(0, 0, 0, 0.45)',
+        'auth-card': '0 10px 30px -5px rgba(0, 0, 0, 0.6)',
+        'arena-panel': '0 1px 3px rgba(15, 23, 42, 0.06)',
+      },
+      spacing: {
+        topbar: '56px',
+        arenaheader: '48px',
+        'sidebar-collapsed': '64px',
+        'sidebar-expanded': '240px',
+      },
+    },
+  },
+  plugins: [],
+};
+

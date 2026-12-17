@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: bmsce-lms
+    runtime: docker
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+
