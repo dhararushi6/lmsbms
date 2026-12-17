@@ -29,6 +29,7 @@ export default function ContestDetailPage() {
   const [problems, setProblems] = useState([]);
   const [quizAttempt, setQuizAttempt] = useState(null);
   const [quizCount, setQuizCount] = useState(0);
+  const [scoreSummary, setScoreSummary] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardOpen, setLeaderboardOpen] = useState(searchParams.get('leaderboard') === '1');
@@ -56,6 +57,7 @@ export default function ContestDetailPage() {
         setProblems(detail.problems);
         setQuizAttempt(detail.quizAttempt || null);
         setQuizCount(detail.quizQuestionCount || 20);
+        setScoreSummary(detail.scoreSummary || null);
         setSubmissions(subRes.submissions);
         setLeaderboard(lbRes.leaderboard);
       })
@@ -359,6 +361,24 @@ export default function ContestDetailPage() {
                     ? 'Registered · Quiz Required'
                     : 'Registered · Ready'}
                 </div>
+
+                {scoreSummary && (registration?.finished_at || scoreSummary.totalSubmissions > 0) && (
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-center">
+                    <div className="p-2.5 rounded-btn bg-canvas border border-border-subtle">
+                      <div className="text-sm font-bold text-accent-green">
+                        {scoreSummary.codingScore} / {scoreSummary.maxCodingScore} pts
+                      </div>
+                      <div className="text-[11px] text-text-muted">Coding Score</div>
+                    </div>
+                    <div className="p-2.5 rounded-btn bg-canvas border border-border-subtle">
+                      <div className="text-sm font-bold text-white">
+                        {scoreSummary.solvedCount} / {scoreSummary.totalProblems}
+                      </div>
+                      <div className="text-[11px] text-text-muted">Solved</div>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() => enterArena('A')}

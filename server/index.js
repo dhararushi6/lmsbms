@@ -418,6 +418,52 @@ app.get('/api/contests', authMiddleware, (req, res) => {
   });
 });
 
+function buildContestScoreSummary(contestId, userId) {
+  const problems = db
+    .prepare('SELECT id, code, title, points FROM problems WHERE contest_id = ? ORDER BY code ASC')
+    .all(contestId);
+
+  const problemBreakdown = problems.map((p) => {
+    const accepted = db
+      .prepare(`SELECT runtime_ms, submitted_at FROM submissions WHERE user_id = ? AND problem_id = ? AND verdict = 'Accepted' ORDER BY id ASC LIMIT 1`)
+      .get(userId, p.id);
+    const attempts = db
+      .prepare('SELECT COUNT(*) as cnt FROM submissions WHERE user_id = ? AND problem_id = ?')
+      .get(userId, p.id)?.cnt || 0;
+    return {
+      code: p.code,
+      title: p.title,
+      points: p.points,
+      earnedPoints: accepted ? p.points : 0,
+      solved: Boolean(accepted),
+      attempts,
+      runtimeMs: accepted?.runtime_ms ?? null,
+    };
+  });
+
+  const codingScore = problemBreakdown.reduce((acc, p) => acc + p.earnedPoints, 0);
+  const maxCodingScore = problemBreakdown.reduce((acc, p) => acc + p.points, 0);
+  const solvedCount = problemBreakdown.filter((p) => p.solved).length;
+  const totalSubmissions = db
+    .prepare('SELECT COUNT(*) as cnt FROM submissions WHERE contest_id = ? AND user_id = ?')
+    .get(contestId, userId)?.cnt || 0;
+
+  const quizAttempt = db
+    .prepare('SELECT score, total_questions FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
+    .get(contestId, userId);
+
+  return {
+    codingScore,
+    maxCodingScore,
+    solvedCount,
+    totalProblems: problems.length,
+    quizScore: quizAttempt?.score ?? null,
+    quizTotal: quizAttempt?.total_questions ?? null,
+    totalSubmissions,
+    problemBreakdown,
+  };
+}
+
 app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
   const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
@@ -473,6 +519,8 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
     .prepare('SELECT COUNT(*) as cnt FROM contest_quiz_questions WHERE contest_id = ?')
     .get(contest.id)?.cnt || 0;
 
+  const scoreSummary = buildContestScoreSummary(contest.id, req.user.id);
+
   res.json({
     contest,
     registration: {
@@ -484,6 +532,7 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
       ? { ...quizAttempt, answers: JSON.parse(quizAttempt.answers_json || '{}') }
       : null,
     quizQuestionCount,
+    scoreSummary,
   });
 });
 
@@ -625,9 +674,10 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
 
   const now = Date.now();
   const durationMs = (contest.duration_seconds || 7200) * 1000;
+  const existingEndsMs = reg.ends_at ? new Date(reg.ends_at).getTime() : 0;
 
-  // If not started yet or already expired/finished, start a fresh 2-hour window unless finished explicitly
-  if (!reg.started_at || !reg.ends_at || (reg.finished_at && req.body?.resumeFresh)) {
+  // Start a fresh 2-hour descending window if unstarted, expired, or re-entering after finish
+  if (!reg.started_at || !reg.ends_at || existingEndsMs <= now || (reg.finished_at && req.body?.resumeFresh)) {
     const startedAt = new Date(now).toISOString();
     const endsAt = new Date(now + durationMs).toISOString();
     db.prepare(
@@ -652,7 +702,8 @@ app.post('/api/contests/:contestId/arena/finish', authMiddleware, (req, res) => 
     req.params.contestId,
     req.user.id
   );
-  res.json({ finishedAt: now });
+  const scoreSummary = buildContestScoreSummary(req.params.contestId, req.user.id);
+  res.json({ finishedAt: now, scoreSummary });
 });
 
 app.post('/api/contests/:contestId/proctoring', authMiddleware, (req, res) => {

@@ -45,8 +45,11 @@ export default function ArenaPage() {
 
   // Descending 2-hour countdown timer (7200s -> 00:00:00)
   const [remainingSeconds, setRemainingSeconds] = useState(7200);
+  const endTimeMsRef = useRef(Date.now() + 7200 * 1000);
   const [muted, setMuted] = useState(false);
   const [bannerVisible, setBannerVisible] = useState(true);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
+  const arenaRootRef = useRef(null);
 
   // Editor & Console State
   const [language, setLanguage] = useState('Python');
@@ -77,6 +80,7 @@ export default function ArenaPage() {
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState('');
   const [finishedBanner, setFinishedBanner] = useState(false);
+  const [finalScoreSummary, setFinalScoreSummary] = useState(null);
 
   const currentProblem = useMemo(
     () => problems.find((p) => p.code === problemCode) || problems[0] || null,
@@ -98,8 +102,10 @@ export default function ArenaPage() {
         if (!active) return;
         setContest(detail.contest);
         setProblems(detail.problems);
-        setRemainingSeconds(timerRes.remainingSeconds ?? 7200);
-        if (timerRes.finishedAt) setFinishedBanner(true);
+        const rem = timerRes.remainingSeconds > 0 ? timerRes.remainingSeconds : 7200;
+        endTimeMsRef.current = Date.now() + rem * 1000;
+        setRemainingSeconds(rem);
+        setFinishedBanner(false);
       })
       .catch((err) => {
         if (!active) return;
@@ -118,14 +124,54 @@ export default function ArenaPage() {
     };
   }, [contestId]);
 
-  // Descending 1-second timer tick
+  // Descending 1-second timer tick using wall-clock deadline
   useEffect(() => {
     if (loading || finishedBanner) return;
-    const interval = setInterval(() => {
-      setRemainingSeconds((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    const tick = () => {
+      const next = Math.max(0, Math.floor((endTimeMsRef.current - Date.now()) / 1000));
+      setRemainingSeconds(next);
+    };
+    tick();
+    const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
   }, [loading, finishedBanner]);
+
+  // Sync browser fullscreen state & log proctoring exits
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setIsBrowserFullscreen(active);
+      if (!active && !finishedBanner) {
+        setIsFullscreenEditor(false);
+        apiFetch(`/api/contests/${contestId}/proctoring`, {
+          method: 'POST',
+          body: JSON.stringify({ eventType: 'fullscreen_exit' }),
+        }).catch(() => {});
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, [contestId, finishedBanner]);
+
+  const toggleFullscreen = async (expandEditorAlso = false) => {
+    try {
+      if (!document.fullscreenElement) {
+        const target = arenaRootRef.current || document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        }
+        if (expandEditorAlso) setIsFullscreenEditor(true);
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+        if (expandEditorAlso) setIsFullscreenEditor(false);
+      }
+    } catch {
+      // Fallback to expanding editor pane if browser denies fullscreen API
+      setIsFullscreenEditor((f) => !f);
+    }
+  };
 
   // Load saved draft or starter code when problem/language changes
   useEffect(() => {
@@ -322,10 +368,13 @@ export default function ArenaPage() {
     setFinishing(true);
     setFinishError('');
     try {
-      await apiFetch(`/api/contests/${contestId}/arena/finish`, { method: 'POST' });
+      const res = await apiFetch(`/api/contests/${contestId}/arena/finish`, { method: 'POST' });
       setFinishModalOpen(false);
       setFinishedBanner(true);
-      navigate(`/contests/${contestId}`);
+      setFinalScoreSummary(res.scoreSummary);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
     } catch (err) {
       setFinishError(err.message);
     } finally {
@@ -357,7 +406,7 @@ export default function ArenaPage() {
   const currentIdx = problems.findIndex((p) => p.code === currentProblem.code);
 
   return (
-    <div className="h-screen flex flex-col bg-arena-bg text-slate-900 overflow-hidden">
+    <div ref={arenaRootRef} className="h-screen flex flex-col bg-arena-bg text-slate-900 overflow-hidden">
       {/* Top Arena Header (matches Screenshots 11-13 + CIE 3 A to K Section left top corner + 02:00:00 descending timer) */}
       <header className="h-arenaheader shrink-0 bg-arena-bg border-b border-arena-border px-3 sm:px-4 flex items-center justify-between gap-3">
         {/* Left top corner: CIE 3 A to K Section + problem tabs */}
@@ -439,6 +488,15 @@ export default function ArenaPage() {
             title="Leaderboard"
           >
             <Trophy size={14} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleFullscreen(false)}
+            className="p-1.5 rounded-btn border border-arena-border bg-white hover:bg-slate-50 text-slate-700"
+            title={isBrowserFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          >
+            {isBrowserFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
 
           <button
@@ -698,9 +756,19 @@ export default function ArenaPage() {
             </button>
             <button
               type="button"
-              onClick={() => setIsFullscreenEditor((f) => !f)}
+              onClick={() => {
+                setIsFullscreenEditor((f) => {
+                  const next = !f;
+                  if (next && !document.fullscreenElement) {
+                    (arenaRootRef.current || document.documentElement).requestFullscreen?.().catch(() => {});
+                  } else if (!next && document.fullscreenElement) {
+                    document.exitFullscreen?.().catch(() => {});
+                  }
+                  return next;
+                });
+              }}
               className="p-1 rounded hover:bg-slate-100 hover:text-slate-900"
-              title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Expand editor'}
+              title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Fullscreen coding mode'}
             >
               {isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
@@ -1170,6 +1238,95 @@ export default function ArenaPage() {
                 className="px-4 py-1.5 rounded-btn bg-red-600 hover:bg-red-700 text-xs font-semibold text-white disabled:opacity-60"
               >
                 {finishing ? 'Finishing...' : 'Finish & Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Final Score Summary Modal after Finishing Contest */}
+      {finalScoreSummary && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-lg rounded-card bg-white border border-arena-border p-6 shadow-xl text-slate-900 space-y-5">
+            <div className="flex items-center justify-between border-b border-arena-border pb-3">
+              <div>
+                <h3 className="font-bold text-lg text-slate-900">Contest Finished — Your Score</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{contest.title}</p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                Submitted
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 rounded-btn bg-emerald-50 border border-emerald-200">
+                <div className="text-xl font-extrabold text-emerald-700">
+                  {finalScoreSummary.codingScore} / {finalScoreSummary.maxCodingScore}
+                </div>
+                <div className="text-[11px] font-medium text-emerald-900 mt-0.5">Coding Points</div>
+              </div>
+              <div className="p-3 rounded-btn bg-arena-subtle border border-arena-border">
+                <div className="text-xl font-extrabold text-slate-900">
+                  {finalScoreSummary.solvedCount} / {finalScoreSummary.totalProblems}
+                </div>
+                <div className="text-[11px] font-medium text-slate-600 mt-0.5">Problems Solved</div>
+              </div>
+              <div className="p-3 rounded-btn bg-blue-50 border border-blue-200">
+                <div className="text-xl font-extrabold text-blue-700">
+                  {finalScoreSummary.quizScore !== null
+                    ? `${finalScoreSummary.quizScore} / ${finalScoreSummary.quizTotal}`
+                    : `${finalScoreSummary.totalSubmissions}`}
+                </div>
+                <div className="text-[11px] font-medium text-blue-900 mt-0.5">
+                  {finalScoreSummary.quizScore !== null ? 'Pre-CIE 3 Quiz' : 'Submissions'}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-arena-border rounded-btn overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-arena-subtle border-b border-arena-border text-slate-600">
+                  <tr>
+                    <th className="py-2 px-3">Problem</th>
+                    <th className="py-2 px-3">Status</th>
+                    <th className="py-2 px-3 text-right">Points</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {finalScoreSummary.problemBreakdown.map((pb) => (
+                    <tr key={pb.code}>
+                      <td className="py-2 px-3 font-medium text-slate-900">
+                        {pb.code}. {pb.title}
+                      </td>
+                      <td className="py-2 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            pb.solved
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : pb.attempts > 0
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {pb.solved ? 'Accepted' : pb.attempts > 0 ? 'Attempted' : 'Not Attempted'}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-slate-900">
+                        {pb.earnedPoints} / {pb.points}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate(`/contests/${contestId}`)}
+                className="px-5 py-2 rounded-btn bg-brand-submit hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold"
+              >
+                Back to Contest Overview
               </button>
             </div>
           </div>
