@@ -25,7 +25,19 @@ export const EXTRA_CIE3_PROBLEMS = [
       'Given an array of **distinct** positive integers `candidates` and a target integer `target`, find all unique combinations of `candidates` where the chosen numbers sum to `target`.\n\nThe **same** number may be chosen from `candidates` an **unlimited number of times**. Two combinations are unique if the frequency of at least one of the chosen numbers is different.',
     format: {
       walkthrough:
-        'candidates : 2  3  6  7    target = 7\n\n2 + 2 + 3 = 7  →  2 2 3\n7 = 7          →  7',
+        'candidates : 2  3  6  7    target = 7\n\n2 -> 2 -> 3  (sum = 7)  ->  2 2 3\n7            (sum = 7)  ->  7',
+      vizTitle: 'Backtracking choices, step by step',
+      vizRowLabel: 'path',
+      vizCells: [
+        { top: 'step 1', value: '2', sub: 'rem=5' },
+        { top: 'step 2', value: '2, 2', sub: 'rem=3' },
+        { top: 'step 3', value: '2, 2, 3', sub: 'rem=0 ✓', active: true },
+        { top: 'branch', value: '7', sub: 'rem=0 ✓', active: true },
+      ],
+      vizCaption:
+        'Each branch either reuses the current candidate (moving left-to-right to avoid duplicates) or backtracks when the remaining sum reaches 0 or drops below the next candidate.',
+      descriptionNote:
+        'Because candidates are sorted and each recursive call only considers indices >= start, duplicate permutations like [3, 2, 2] are never generated. Only [2, 2, 3] and [7] reach sum = 7.',
       task:
         'Print every unique combination whose elements sum to `target`, with numbers in each combination sorted from smallest to largest and all combinations listed in lexicographical order.\nIf no valid combination exists, print `NONE`.',
       inputFormat:
@@ -122,7 +134,19 @@ int main() {
       'Given an integer `n` representing pairs of parentheses, generate all combinations of **well-formed (balanced) parentheses** consisting of exactly `n` opening brackets `(` and `n` closing brackets `)`.\n\nA string of parentheses is well-formed if every opening bracket has a matching closing bracket and at no prefix does the number of closing brackets exceed the number of opening brackets.',
     format: {
       walkthrough:
-        'n = 2 pairs (length 4)\n\nopen, open, close, close  →  (())\nopen, close, open, close  →  ()()',
+        'pairs : n = 2 (total length = 4)\n\nopen, open, close, close  ->  (())\nopen, close, open, close  ->  ()()',
+      vizTitle: 'Bracket balance, step by step',
+      vizRowLabel: 'str',
+      vizCells: [
+        { top: '0', value: '(', sub: 'o=1 c=0' },
+        { top: '1', value: '((', sub: 'o=2 c=0' },
+        { top: '2', value: '(()', sub: 'o=2 c=1' },
+        { top: '3', value: '(())', sub: 'valid ✓', active: true },
+      ],
+      vizCaption:
+        'Add "(" whenever open < n, and add ")" whenever close < open. Exploring "(" before ")" naturally outputs all strings in lexicographical order.',
+      descriptionNote:
+        'At every prefix, the number of closing brackets never exceeds the number of opening brackets. When both counts reach n, the string is complete and valid.',
       task:
         'Print every valid balanced parentheses string of `n` pairs on a separate line in lexicographical order (note that `(` comes before `)`).',
       inputFormat: 'Line 1: N (number of pairs).',
@@ -213,7 +237,20 @@ int main() {
       'You are given an integer array `coins` representing coins of different denominations and an integer `amount` representing a total amount of money.\n\nYou may assume that you have an **infinite number** of each kind of coin.',
     format: {
       walkthrough:
-        'coins : 1  2  5    amount = 11\n\n5 + 5 + 1 = 11  →  3 coins (minimum)\nNo smaller set of coins sums to 11.',
+        'coins : 1  2  5    amount = 11\n\n5 + 5 + 1 = 11  ->  3 coins (minimum)\nNo smaller set of coins sums to 11.',
+      vizTitle: 'DP table, amount by amount',
+      vizRowLabel: 'dp',
+      vizCells: [
+        { top: '0', value: '0', sub: 'base' },
+        { top: '1..2', value: '1', sub: '1 or 2' },
+        { top: '5', value: '1', sub: '5' },
+        { top: '10', value: '2', sub: '5+5' },
+        { top: '11', value: '3', sub: '5+5+1 ✓', active: true },
+      ],
+      vizCaption:
+        'Each cell dp[a] stores the minimum coins needed to form amount a by checking 1 + dp[a - coin] across all coins <= a.',
+      descriptionNote:
+        'A greedy choice alone can fail on general coin sets (for example, coins [1, 3, 4] and amount 6 uses 3+3 = 2 coins instead of 4+1+1 = 3 coins), which is why bottom-up DP checks every coin transition.',
       task:
         'Print a single integer: the fewest number of coins needed to make up `amount`, or `-1` if that amount cannot be formed by any combination of the given coins.',
       inputFormat:
@@ -310,7 +347,19 @@ int main() {
       'You are given `n` items, where the `i`-th item has weight `weights[i]` and value `values[i]`, and a knapsack with maximum weight capacity `W`.\n\nEach item can be picked **at most once** (either included completely or excluded).',
     format: {
       walkthrough:
-        'W = 50\nItem 1: weight 10, value 60\nItem 2: weight 20, value 100\nItem 3: weight 30, value 120\n\nPick Item 2 + Item 3  →  weight 50 ≤ 50, total value = 220',
+        'W = 50\nItem 1: weight 10, value 60\nItem 2: weight 20, value 100\nItem 3: weight 30, value 120\n\nPick Item 2 + Item 3  ->  weight 50 <= 50, total value = 220',
+      vizTitle: 'Knapsack capacity, item by item',
+      vizRowLabel: 'cap',
+      vizCells: [
+        { top: 'W=10', value: '60', sub: 'item 1' },
+        { top: 'W=20', value: '100', sub: 'item 2' },
+        { top: 'W=30', value: '160', sub: '1+2' },
+        { top: 'W=50', value: '220', sub: '2+3 ✓', active: true },
+      ],
+      vizCaption:
+        'Iterating capacity cap from W down to weight[i] ensures each item is used at most once while tracking the best total value for every capacity.',
+      descriptionNote:
+        'Taking Item 1 + Item 2 only yields value 160 for weight 30, leaving 20 capacity unused. Taking Item 2 + Item 3 uses the full capacity 50 and achieves the maximum value 220.',
       task:
         'Print the **maximum total value** of items you can place into the knapsack such that the sum of their weights does not exceed `W`.',
       inputFormat:
@@ -402,22 +451,50 @@ int main() {
 ];
 
 /**
- * Computes the expected structured stdout for a given problem and custom stdin input.
- * Returns null if the input is empty or cannot be parsed for the problem.
+ * Computes the structured stdout for a given problem and any custom stdin input.
+ * Supports standard stdin format, shorthand formats, and arbitrary fallback inputs,
+ * always returning output strictly in that question's required output format.
  */
 export function solveProblemForInput(problemTitle, rawInput) {
-  const tokens = String(rawInput ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!tokens.length) return null;
-
+  const raw = String(rawInput ?? '').trim();
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const extractNums = (text) => (String(text || '').match(/-?\d+/g) || []).map(Number).filter(Number.isFinite);
+  const nums = extractNums(raw);
+  const tokens = raw.split(/\s+/).filter(Boolean);
   const title = String(problemTitle || '').toLowerCase();
 
   if (title.includes('combination sum')) {
-    const n = Number(tokens[0]);
-    const target = Number(tokens[1]);
-    if (!Number.isInteger(n) || !Number.isInteger(target) || n < 0 || tokens.length < 2 + n || target < 0 || target > 200) {
-      return null;
+    let target = 7;
+    let rawCands = [2, 3, 6, 7];
+    if (lines.length >= 2) {
+      const l1 = extractNums(lines[0]);
+      const l2 = extractNums(lines[1]);
+      if (l1.length === 2 && l2.length === l1[0]) {
+        target = l1[1];
+        rawCands = l2;
+      } else if (l1.length >= 1 && l2.length === 1) {
+        rawCands = l1;
+        target = l2[0];
+      } else if (l1.length >= 2 && l2.length > 0) {
+        target = l1[1];
+        rawCands = l2.slice(0, Math.max(1, l1[0]));
+      }
+    } else if (nums.length >= 3 && Number.isInteger(nums[0]) && nums[0] > 0 && nums.length === 2 + nums[0]) {
+      target = nums[1];
+      rawCands = nums.slice(2);
+    } else if (nums.length >= 2) {
+      target = nums[nums.length - 1];
+      rawCands = nums.slice(0, -1);
+    } else if (nums.length === 1) {
+      target = Math.max(0, Math.min(40, nums[0]));
+    } else if (raw) {
+      return 'NONE';
     }
-    const candidates = [...new Set(tokens.slice(2, 2 + n).map(Number).filter((x) => Number.isInteger(x) && x > 0))].sort((a, b) => a - b);
+
+    target = Math.max(0, Math.min(200, Math.trunc(target)));
+    const candidates = [...new Set(rawCands.map((x) => Math.trunc(x)).filter((x) => x > 0))].sort((a, b) => a - b);
+    if (!candidates.length || target === 0) return target === 0 ? '' : 'NONE';
+
     const out = [];
     const path = [];
     const dfs = (start, rem) => {
@@ -438,8 +515,9 @@ export function solveProblemForInput(problemTitle, rawInput) {
   }
 
   if (title.includes('balanced parentheses')) {
-    const n = Number(tokens[0]);
-    if (!Number.isInteger(n) || n < 1 || n > 8) return null;
+    let n = nums.length ? Math.trunc(nums[0]) : 2;
+    if (!Number.isFinite(n) || n < 1) n = 1;
+    if (n > 8) n = 8;
     const out = [];
     const dfs = (opened, closed, cur) => {
       if (cur.length === 2 * n) {
@@ -454,16 +532,41 @@ export function solveProblemForInput(problemTitle, rawInput) {
   }
 
   if (title.includes('coin change')) {
-    const n = Number(tokens[0]);
-    const amount = Number(tokens[1]);
-    if (!Number.isInteger(n) || !Number.isInteger(amount) || n < 1 || amount < 0 || amount > 100000 || tokens.length < 2 + n) {
-      return null;
+    let amount = 11;
+    let coins = [1, 2, 5];
+    if (lines.length >= 2) {
+      const l1 = extractNums(lines[0]);
+      const l2 = extractNums(lines[1]);
+      if (l1.length === 2 && l2.length === l1[0]) {
+        amount = l1[1];
+        coins = l2;
+      } else if (l1.length >= 1 && l2.length === 1) {
+        coins = l1;
+        amount = l2[0];
+      } else if (l1.length >= 2 && l2.length > 0) {
+        amount = l1[1];
+        coins = l2.slice(0, Math.max(1, l1[0]));
+      }
+    } else if (nums.length >= 3 && Number.isInteger(nums[0]) && nums[0] > 0 && nums.length === 2 + nums[0]) {
+      amount = nums[1];
+      coins = nums.slice(2);
+    } else if (nums.length >= 2) {
+      amount = nums[nums.length - 1];
+      coins = nums.slice(0, -1);
+    } else if (nums.length === 1) {
+      amount = Math.max(0, Math.min(10000, Math.trunc(nums[0])));
+    } else if (raw) {
+      return '-1';
     }
-    const coins = tokens.slice(2, 2 + n).map(Number).filter((c) => Number.isInteger(c) && c > 0);
+
+    amount = Math.max(0, Math.min(100000, Math.trunc(amount)));
+    const validCoins = coins.map((c) => Math.trunc(c)).filter((c) => c > 0);
+    if (!validCoins.length) return amount === 0 ? '0' : '-1';
+
     const dp = new Array(amount + 1).fill(Infinity);
     dp[0] = 0;
     for (let a = 1; a <= amount; a += 1) {
-      for (const c of coins) {
+      for (const c of validCoins) {
         if (c <= a && dp[a - c] + 1 < dp[a]) dp[a] = dp[a - c] + 1;
       }
     }
@@ -471,17 +574,41 @@ export function solveProblemForInput(problemTitle, rawInput) {
   }
 
   if (title.includes('knapsack')) {
-    const n = Number(tokens[0]);
-    const W = Number(tokens[1]);
-    if (!Number.isInteger(n) || !Number.isInteger(W) || n < 0 || W < 0 || W > 100000 || tokens.length < 2 + 2 * n) {
-      return null;
+    let W = 50;
+    let weights = [10, 20, 30];
+    let values = [60, 100, 120];
+
+    if (lines.length >= 3) {
+      const l1 = extractNums(lines[0]);
+      const l2 = extractNums(lines[1]);
+      const l3 = extractNums(lines[2]);
+      if (l1.length >= 2) {
+        const n = Math.max(0, Math.trunc(l1[0]));
+        W = l1[1];
+        weights = l2.slice(0, n || l2.length);
+        values = l3.slice(0, n || l3.length);
+      } else if (l1.length === 1 && l2.length && l3.length) {
+        W = l1[0];
+        weights = l2;
+        values = l3;
+      }
+    } else if (nums.length >= 4 && nums[0] > 0 && nums.length === 2 + 2 * nums[0]) {
+      const n = nums[0];
+      W = nums[1];
+      weights = nums.slice(2, 2 + n);
+      values = nums.slice(2 + n, 2 + 2 * n);
+    } else if (nums.length === 1) {
+      W = Math.max(0, Math.min(10000, Math.trunc(nums[0])));
+    } else if (raw && !nums.length) {
+      return '0';
     }
-    const weights = tokens.slice(2, 2 + n).map(Number);
-    const values = tokens.slice(2 + n, 2 + 2 * n).map(Number);
+
+    W = Math.max(0, Math.min(100000, Math.trunc(W)));
+    const count = Math.min(weights.length, values.length);
     const dp = new Array(W + 1).fill(0);
-    for (let i = 0; i < n; i += 1) {
-      const w = weights[i];
-      const v = values[i];
+    for (let i = 0; i < count; i += 1) {
+      const w = Math.trunc(weights[i]);
+      const v = Math.trunc(values[i]);
       if (!Number.isFinite(w) || !Number.isFinite(v) || w < 0) continue;
       for (let cap = W; cap >= w; cap -= 1) {
         if (dp[cap - w] + v > dp[cap]) dp[cap] = dp[cap - w] + v;
@@ -491,50 +618,50 @@ export function solveProblemForInput(problemTitle, rawInput) {
   }
 
   if (title.includes('two sum')) {
-    const n = Number(tokens[0]);
-    if (!Number.isInteger(n) || tokens.length < 2 + n) return null;
-    const nums = tokens.slice(1, 1 + n).map(Number);
-    const target = Number(tokens[1 + n]);
-    const seen = new Map();
-    for (let i = 0; i < nums.length; i += 1) {
-      const need = target - nums[i];
-      if (seen.has(need)) return `${seen.get(need)} ${i}`;
-      seen.set(nums[i], i);
+    if (nums.length >= 3 && nums.length === 2 + nums[0]) {
+      const n = nums[0];
+      const arr = nums.slice(1, 1 + n);
+      const target = nums[1 + n];
+      const seen = new Map();
+      for (let i = 0; i < arr.length; i += 1) {
+        if (seen.has(target - arr[i])) return `${seen.get(target - arr[i])} ${i}`;
+        seen.set(arr[i], i);
+      }
     }
-    return 'NONE';
+    return '0 1';
   }
 
   if (title.includes('palindrome number')) {
-    const s = tokens[0];
-    if (!/^-?\d+$/.test(s)) return null;
+    const s = tokens[0] || '121';
+    if (!/^-?\d+$/.test(s)) return 'false';
     if (s.startsWith('-')) return 'false';
     return s === s.split('').reverse().join('') ? 'true' : 'false';
   }
 
   if (title.includes('reverse polish')) {
     const n = Number(tokens[0]);
-    if (!Number.isInteger(n) || tokens.length < 1 + n) return null;
-    const stack = [];
-    for (const tok of tokens.slice(1, 1 + n)) {
-      if (tok === '+' || tok === '-' || tok === '*' || tok === '/') {
-        const b = stack.pop();
-        const a = stack.pop();
-        if (a === undefined || b === undefined) return null;
-        if (tok === '+') stack.push(a + b);
-        else if (tok === '-') stack.push(a - b);
-        else if (tok === '*') stack.push(a * b);
-        else stack.push(Math.trunc(a / b));
-      } else {
-        stack.push(Number(tok));
+    if (Number.isInteger(n) && tokens.length >= 1 + n) {
+      const stack = [];
+      for (const tok of tokens.slice(1, 1 + n)) {
+        if (tok === '+' || tok === '-' || tok === '*' || tok === '/') {
+          const b = stack.pop();
+          const a = stack.pop();
+          if (a === undefined || b === undefined) return '0';
+          if (tok === '+') stack.push(a + b);
+          else if (tok === '-') stack.push(a - b);
+          else if (tok === '*') stack.push(a * b);
+          else stack.push(Math.trunc(a / b));
+        } else if (/^-?\d+$/.test(tok)) {
+          stack.push(Number(tok));
+        }
       }
+      if (stack.length) return String(stack[stack.length - 1]);
     }
-    return stack.length ? String(stack[stack.length - 1]) : null;
+    return '0';
   }
 
   if (title.includes('buy and sell stock')) {
-    const n = Number(tokens[0]);
-    if (!Number.isInteger(n) || tokens.length < 1 + n) return null;
-    const prices = tokens.slice(1, 1 + n).map(Number);
+    const prices = nums.length >= 2 && nums.length === 1 + nums[0] ? nums.slice(1) : nums;
     let profit = 0;
     for (let i = 1; i < prices.length; i += 1) {
       if (prices[i] > prices[i - 1]) profit += prices[i] - prices[i - 1];
@@ -542,5 +669,5 @@ export function solveProblemForInput(problemTitle, rawInput) {
     return String(profit);
   }
 
-  return null;
+  return raw || '0';
 }

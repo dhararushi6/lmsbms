@@ -595,22 +595,13 @@ export default function ArenaPage() {
         ))}
       </div>
 
-      {/* Warning / Status Banner */}
-      {remainingSeconds <= 300 && remainingSeconds > 0 && !finishedBanner ? (
+      {/* Exam 5-minute warning banner */}
+      {remainingSeconds <= 300 && remainingSeconds > 0 && !finishedBanner && (
         <div role="alert" className="shrink-0 bg-[#3a1a22] border-b border-[#dc2626]/60 text-[#fca5a5] px-4 py-2 text-xs font-semibold flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Clock size={14} className="text-[#f87171] shrink-0" />
             <span>
               Exam ending soon — only {formatCountdown(remainingSeconds)} left! Save and submit your solutions before the timer reaches 00:00:00.
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="shrink-0 bg-[#291f14] border-b border-[#574225] text-amber-300 px-4 py-2 text-xs flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={14} className="shrink-0" />
-            <span>
-              Live updates are paused — your timer and submissions keep working normally. Verdicts appear automatically.
             </span>
           </div>
         </div>
@@ -693,7 +684,7 @@ export default function ArenaPage() {
               </div>
 
               {/* Description Prose */}
-              <div className="text-sm text-[#dce6f3] leading-relaxed space-y-3">
+              <div className="text-[13.5px] text-[#e2e8f0] leading-relaxed space-y-3">
                 {currentProblem.description
                   .split('\n\n')
                   .filter((para) => !para.trim().startsWith('```'))
@@ -704,21 +695,66 @@ export default function ArenaPage() {
                   ))}
               </div>
 
-              {/* Render-style Sample Walkthrough */}
+              {/* Sample Visualization + Step-by-Step Diagram (matching reference UI) */}
               {currentProblem.format?.walkthrough && (
-                <div className="space-y-2">
-                  <h2 className="text-sm font-bold text-[#e3ebf6]">Sample Walkthrough</h2>
-                  <pre className="whitespace-pre-wrap break-words rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs leading-relaxed text-[#e3ebf6]">
+                <div className="space-y-3">
+                  <h2 className="text-sm font-bold text-white">Sample Visualization</h2>
+                  <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#1e293b] bg-[#0d1526] p-3.5 font-mono text-xs leading-relaxed text-[#e2e8f0]">
                     {currentProblem.format.walkthrough}
                   </pre>
+
+                  {currentProblem.format?.vizCells?.length > 0 && (
+                    <div className="rounded-lg border border-[#1e293b] bg-[#0d1526] p-3.5 space-y-2.5">
+                      <div className="text-xs font-semibold text-white">{currentProblem.format.vizTitle}</div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {currentProblem.format.vizRowLabel && (
+                          <span className="font-mono text-xs font-bold text-white pr-1">
+                            {currentProblem.format.vizRowLabel}
+                          </span>
+                        )}
+                        {currentProblem.format.vizCells.map((cell, cIdx) => (
+                          <div key={cIdx} className="flex flex-col items-center">
+                            <span className="text-[10px] font-mono text-[#64748b] mb-1">{cell.top}</span>
+                            <div
+                              className={`min-w-[54px] px-2.5 py-1.5 rounded border text-center font-mono text-xs font-semibold ${
+                                cell.active
+                                  ? 'border-[#22a8e8]/70 bg-[#10263b] text-white'
+                                  : 'border-[#26364b] bg-[#121d2e] text-[#e2e8f0]'
+                              }`}
+                            >
+                              {cell.value}
+                            </div>
+                            <span className="mt-1 text-[10px] font-mono text-[#38bdf8]">
+                              ▲ {cell.sub}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      {currentProblem.format.vizCaption && (
+                        <p className="text-[11px] leading-relaxed text-[#94a3b8] pt-1 border-t border-[#1e293b]">
+                          {currentProblem.format.vizCaption}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Description Explanation Note */}
+              {currentProblem.format?.descriptionNote && (
+                <div className="space-y-1.5">
+                  <h2 className="text-sm font-bold text-white">Description</h2>
+                  <p className="text-[13.5px] text-[#e2e8f0] leading-relaxed whitespace-pre-line">
+                    {renderInlineText(currentProblem.format.descriptionNote)}
+                  </p>
                 </div>
               )}
 
               {/* Render-style Task */}
               {currentProblem.format?.task && (
-                <div className="space-y-2">
-                  <h2 className="text-sm font-bold text-[#e3ebf6]">Task</h2>
-                  <p className="text-sm text-[#dce6f3] leading-relaxed whitespace-pre-line">
+                <div className="space-y-1.5">
+                  <h2 className="text-sm font-bold text-white">Task</h2>
+                  <p className="text-[13.5px] text-[#e2e8f0] leading-relaxed whitespace-pre-line">
                     {renderInlineText(currentProblem.format.task)}
                   </p>
                 </div>
@@ -957,7 +993,7 @@ export default function ArenaPage() {
               {consoleTab === 'sample' && (
                 <div className="space-y-3">
                   {!sampleResults ? (
-                    <p className="text-[#9baec4] leading-relaxed">Click <strong className="text-[#e3ebf6]">Run sample tests</strong> to check your code against the provided examples — no need to type input.</p>
+                    <p className="text-[#9baec4] leading-relaxed">Press <strong className="text-[#e3ebf6]">Run sample tests</strong> to check your code against the examples — no input to type.</p>
                   ) : (
                     <div className="space-y-3">
                       <p className={sampleResults.passedCount === sampleResults.totalCount ? 'text-emerald-400 text-sm' : 'text-red-400 text-sm'}>{sampleResults.passedCount}/{sampleResults.totalCount} sample tests passed <span className="text-slate-400">— {sampleResults.passedCount === sampleResults.totalCount ? 'ready to Submit' : 'review the results below'}</span></p>
