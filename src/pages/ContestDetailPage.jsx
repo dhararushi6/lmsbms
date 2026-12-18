@@ -28,6 +28,7 @@ import AppLayout from '../components/AppLayout';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { requestArenaFullscreen } from '../utils/fullscreen';
+import { rankContestEntries } from '../utils/contestRank';
 
 export default function ContestDetailPage() {
   const { contestId } = useParams();
@@ -50,13 +51,7 @@ export default function ContestDetailPage() {
   const [resetting, setResetting] = useState(false);
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
-  const [clockNow, setClockNow] = useState(Date.now());
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const interval = setInterval(() => setClockNow(Date.now()), 60000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     if (searchParams.get('tab')) setActiveTab(searchParams.get('tab'));
@@ -102,10 +97,8 @@ export default function ContestDetailPage() {
   const formatIst = (value) => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : 'Not provided';
   const durationMinutes = Math.round((contest?.duration_seconds || 0) / 60);
   const durationText = durationMinutes % 60 === 0 ? `${durationMinutes / 60} ${durationMinutes === 60 ? 'hour' : 'hours'}` : `${durationMinutes} minutes`;
-  const rankIndex = leaderboard.findIndex((entry) => entry.user_id === user?.id);
-  const remainingMinutes = contest?.ends_at ? Math.max(0, Math.ceil((new Date(contest.ends_at).getTime() - clockNow) / 60000)) : null;
-  const remainingLabel = remainingMinutes > 0 ? `${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}m remaining` : null;
-
+  const rankedLeaderboard = rankContestEntries(leaderboard, contestId, user?.id);
+  const userRank = rankedLeaderboard.find((entry) => String(entry.user_id) === String(user?.id))?.displayRank;
   const enterArena = async (problemCode = 'A') => {
     await requestArenaFullscreen();
     if (quizLocked) {
@@ -219,7 +212,6 @@ export default function ContestDetailPage() {
                   : `Contest ${contest.status.toUpperCase()} — Practice mode enabled`}
               </span>
             </div>
-            {remainingLabel && <div className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary"><Clock size={14} />{remainingLabel}</div>}
           </div>
 
           }
@@ -392,7 +384,7 @@ export default function ContestDetailPage() {
                 {finished ? (
                   <div className="rounded-btn bg-[#0A2218] border border-[#166534] px-4 py-4 text-center space-y-2">
                     <div className="text-sm font-semibold text-accent-green">Registered</div>
-                    <div className="text-xs text-text-secondary">{rankIndex >= 0 ? `Rank #${rankIndex + 1} · ` : ''}Score: {scoreSummary?.codingScore ?? 0}</div>
+                    <div className="text-xs text-text-secondary">{userRank ? `Rank #${userRank} · ` : ''}Score: {scoreSummary?.codingScore ?? 0}</div>
                     <div className="flex items-center justify-center gap-2 text-xs text-text-secondary"><CheckCircle2 size={14} className="text-accent-green shrink-0" />You finished this contest. You can return to the questions anytime.</div>
                     <button type="button" onClick={() => enterArena('A')} className="mt-2 w-full rounded-btn bg-brand-blue px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-brand-blue-hover">Return to Arena</button>
                   </div>
@@ -578,9 +570,9 @@ export default function ContestDetailPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle/60">
-                  {leaderboard.map((row, idx) => (
+                  {rankedLeaderboard.map((row) => (
                     <tr key={row.user_id}>
-                      <td className="py-2.5 pr-3 font-bold text-text-secondary">{idx + 1}</td>
+                      <td className="py-2.5 pr-3 font-bold text-text-secondary">{row.displayRank}</td>
                       <td className="py-2.5 pr-3 font-medium text-white">{row.name}</td>
                       <td className="py-2.5 pr-3 text-text-secondary">{row.solved_count}</td>
                       <td className="py-2.5 font-semibold text-accent-gold">{row.total_points} pts</td>

@@ -38,6 +38,7 @@ import { EditorView } from '@codemirror/view';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { requestArenaFullscreen } from '../utils/fullscreen';
+import { rankContestEntries } from '../utils/contestRank';
 import ScreenShareWarningBar from '../components/ScreenShareWarningBar';
 
 const lmsEditorBaseTheme = EditorView.theme(
@@ -162,7 +163,7 @@ function renderInlineText(text) {
 export default function ArenaPage() {
   const { contestId, problemCode = 'A' } = useParams();
   const navigate = useNavigate();
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   const [contest, setContest] = useState(null);
   const [integrityScore, setIntegrityScore] = useState(null);
@@ -1292,10 +1293,10 @@ export default function ArenaPage() {
               </button>
             </div>
             <div className="mt-3 space-y-2">
-              {leaderboard.map((row, idx) => (
+              {rankContestEntries(leaderboard, contestId, user?.id).map((row) => (
                 <div key={row.user_id} className="flex items-center justify-between p-2.5 rounded-btn bg-[#121d2e] border border-[#26364b] text-xs">
                   <div className="flex items-center gap-2.5">
-                    <span className="font-bold text-[#9baec4] w-4">#{idx + 1}</span>
+                    <span className="font-bold text-[#9baec4] w-4">#{row.displayRank}</span>
                     <span className="font-semibold text-white">{row.name}</span>
                   </div>
                   <div className="flex items-center gap-3">
