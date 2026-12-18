@@ -13,7 +13,7 @@ let database;
 let postgresPool;
 if (isPostgres) {
   pg.types.setTypeParser(20, (value) => Number(value));
-  postgresPool = new pg.Pool({ connectionString: databaseUrl, max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 });
+  postgresPool = new pg.Pool({ connectionString: databaseUrl, max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 30000 });
   database = createPostgresAdapter(postgresPool);
 } else {
   if (process.env.NETLIFY || process.env.VERCEL) throw new Error('A persistent PostgreSQL database is required. Set DATABASE_URL or POSTGRES_URL.');

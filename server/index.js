@@ -17,28 +17,41 @@ const distDir = path.resolve(__dirname, '../dist');
 const PORT = process.env.PORT || 3001;
 let JWT_SECRET = process.env.JWT_SECRET || (isPostgres ? null : 'demo-portal-local-secret-key');
 
-const ready = initializeDatabase(async () => {
-  if (isPostgres && !JWT_SECRET) {
-    await db.exec('CREATE TABLE IF NOT EXISTS app_private_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-    await db.prepare('INSERT OR IGNORE INTO app_private_config (key, value) VALUES (?, ?)')
-      .run('jwt_secret', randomBytes(48).toString('hex'));
-    JWT_SECRET = (await db.prepare('SELECT value FROM app_private_config WHERE key = ?').get('jwt_secret')).value;
+let ready;
+function ensureReady() {
+  if (!ready) {
+    let nextJwtSecret = JWT_SECRET;
+    ready = initializeDatabase(async () => {
+      if (isPostgres && !process.env.JWT_SECRET) {
+        await db.exec('CREATE TABLE IF NOT EXISTS app_private_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+        await db.prepare('INSERT OR IGNORE INTO app_private_config (key, value) VALUES (?, ?)')
+          .run('jwt_secret', randomBytes(48).toString('hex'));
+        nextJwtSecret = (await db.prepare('SELECT value FROM app_private_config WHERE key = ?').get('jwt_secret')).value;
+      }
+      // Serialize migrations and seed once per version instead of on each cold start.
+      if (isPostgres) {
+        await db.exec('CREATE TABLE IF NOT EXISTS app_migrations (version TEXT PRIMARY KEY)');
+        const applied = await db.prepare('SELECT version FROM app_migrations WHERE version = ?').get('2026-12-19-v1');
+        if (applied) return;
+      }
+      await initSchema();
+      await seedDatabase();
+      if (isPostgres) await db.prepare('INSERT INTO app_migrations (version) VALUES (?)').run('2026-12-19-v1');
+    }).then(() => {
+      JWT_SECRET = nextJwtSecret;
+    }).catch((error) => {
+      // A transient database outage should not poison the instance forever.
+      ready = undefined;
+      throw error;
+    });
   }
-  // Serialize migrations and seed once per version instead of on each cold start.
-  if (isPostgres) {
-    await db.exec('CREATE TABLE IF NOT EXISTS app_migrations (version TEXT PRIMARY KEY)');
-    const applied = await db.prepare('SELECT version FROM app_migrations WHERE version = ?').get('2026-12-19-v1');
-    if (applied) return;
-  }
-  await initSchema();
-  await seedDatabase();
-  if (isPostgres) await db.prepare('INSERT INTO app_migrations (version) VALUES (?)').run('2026-12-19-v1');
-});
+  return ready;
+}
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
-app.use((_req, _res, next) => { ready.then(() => next(), next); });
+app.use((_req, _res, next) => { ensureReady().then(() => next(), next); });
 
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 
