@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { db, initSchema } from './db.js';
+import { db, initSchema, initializeDatabase, isPostgres } from './db.js';
 import { GOOGLE_ACCOUNTS, seedDatabase, seedUserDefaults } from './seed.js';
 import { executeCode } from './runner.js';
 import { solveProblemForInput } from './practiceData.js';
@@ -14,16 +15,34 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
 
 const PORT = process.env.PORT || 3001;
-const JWT_SECRET = process.env.JWT_SECRET || 'demo-portal-local-secret-key';
+let JWT_SECRET = process.env.JWT_SECRET || (isPostgres ? null : 'demo-portal-local-secret-key');
 
-initSchema();
-seedDatabase();
+const ready = initializeDatabase(async () => {
+  if (isPostgres && !JWT_SECRET) {
+    await db.exec('CREATE TABLE IF NOT EXISTS app_private_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    await db.prepare('INSERT OR IGNORE INTO app_private_config (key, value) VALUES (?, ?)')
+      .run('jwt_secret', randomBytes(48).toString('hex'));
+    JWT_SECRET = (await db.prepare('SELECT value FROM app_private_config WHERE key = ?').get('jwt_secret')).value;
+  }
+  // Serialize migrations and seed once per version instead of on each cold start.
+  if (isPostgres) {
+    await db.exec('CREATE TABLE IF NOT EXISTS app_migrations (version TEXT PRIMARY KEY)');
+    const applied = await db.prepare('SELECT version FROM app_migrations WHERE version = ?').get('2026-12-19-v1');
+    if (applied) return;
+  }
+  await initSchema();
+  await seedDatabase();
+  if (isPostgres) await db.prepare('INSERT INTO app_migrations (version) VALUES (?)').run('2026-12-19-v1');
+});
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+app.use((_req, _res, next) => { ready.then(() => next(), next); });
 
-function authMiddleware(req, res, next) {
+const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+
+async function authMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) {
@@ -31,9 +50,9 @@ function authMiddleware(req, res, next) {
   }
   try {
     const payload = jwt.verify(token, JWT_SECRET);
-    const user = db
+    const user = (await db
       .prepare('SELECT id, name, email, role, xp, level, rank_title, streak_days, avatar_initials FROM users WHERE id = ?')
-      .get(payload.userId);
+      .get(payload.userId));
     if (!user) return res.status(401).json({ error: 'User not found' });
     req.user = user;
     next();
@@ -76,21 +95,21 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ---------- AUTH ----------
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', asyncRoute(async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
-  const user = db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(String(email).trim());
+  const user = (await db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(String(email).trim()));
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
   const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
   const { password_hash: _, ...safeUser } = user;
   res.json({ token, user: safeUser });
-});
+}));
 
-app.post('/api/auth/signup', (req, res) => {
+app.post('/api/auth/signup', asyncRoute(async (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
@@ -98,7 +117,7 @@ app.post('/api/auth/signup', (req, res) => {
   if (String(password).length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  const existing = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(String(email).trim());
+  const existing = (await db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(String(email).trim()));
   if (existing) {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
@@ -109,27 +128,27 @@ app.post('/api/auth/signup', (req, res) => {
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() || '')
     .join('') || 'U';
-  const result = db
+  const result = (await db
     .prepare(
       `INSERT INTO users (name, email, password_hash, role, xp, level, rank_title, streak_days, avatar_initials)
        VALUES (?, ?, ?, 'student', 100, 1, 'Novice', 1, ?)`
     )
-    .run(String(name).trim(), String(email).trim().toLowerCase(), hash, initials);
+    .run(String(name).trim(), String(email).trim().toLowerCase(), hash, initials));
 
   const userId = Number(result.lastInsertRowid);
   // Auto-enroll in Competitive Coding and register for CIE 3 so demo flow works immediately
-  db.prepare(`INSERT OR IGNORE INTO enrollments (user_id, course_id, status, progress_pct, xp_earned) VALUES (?, 'competitive-coding', 'in_progress', 10, 0)`).run(userId);
-  db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-a-to-k', ?)`).run(userId);
-  db.prepare(`INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, 'Welcome!', 'Explore CIE 3 A to K Section in Contests.', 0)`).run(userId);
+  (await db.prepare(`INSERT OR IGNORE INTO enrollments (user_id, course_id, status, progress_pct, xp_earned) VALUES (?, 'competitive-coding', 'in_progress', 10, 0)`).run(userId));
+  (await db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-a-to-k', ?)`).run(userId));
+  (await db.prepare(`INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, 'Welcome!', 'Explore CIE 3 A to K Section in Contests.', 0)`).run(userId));
 
-  const user = db
+  const user = (await db
     .prepare('SELECT id, name, email, role, xp, level, rank_title, streak_days, avatar_initials FROM users WHERE id = ?')
-    .get(userId);
+    .get(userId));
   const token = jwt.sign({ userId }, JWT_SECRET, { expiresIn: '7d' });
   res.status(201).json({ token, user });
-});
+}));
 
-app.get('/api/auth/me', authMiddleware, (req, res) => {
+app.get('/api/auth/me', asyncRoute(authMiddleware), (req, res) => {
   res.json({ user: req.user });
 });
 
@@ -137,14 +156,14 @@ app.get('/api/auth/google-accounts', (_req, res) => {
   res.json({ accounts: GOOGLE_ACCOUNTS });
 });
 
-app.post('/api/auth/google', (req, res) => {
+app.post('/api/auth/google', asyncRoute(async (req, res) => {
   const { email, name } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) {
     return res.status(400).json({ error: 'Please select or enter a valid Google email.' });
   }
 
-  let user = db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(cleanEmail);
+  let user = (await db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(cleanEmail));
   if (!user) {
     const displayName =
       String(name || '').trim() ||
@@ -154,66 +173,66 @@ app.post('/api/auth/google', (req, res) => {
         .replace(/\b\w/g, (c) => c.toUpperCase());
     const initials = displayName[0]?.toUpperCase() || 'U';
     const hash = bcrypt.hashSync('GoogleOAuthDemo@2026', 10);
-    const result = db
+    const result = (await db
       .prepare(
         `INSERT INTO users (name, email, password_hash, role, xp, level, rank_title, streak_days, avatar_initials)
          VALUES (?, ?, ?, 'student', 6948, 7, 'Engineer', 2, ?)`
       )
-      .run(displayName, cleanEmail, hash, initials);
+      .run(displayName, cleanEmail, hash, initials));
     const userId = Number(result.lastInsertRowid);
-    seedUserDefaults(userId);
-    user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    await seedUserDefaults(userId);
+    user = (await db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
   }
 
   const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
   const { password_hash: _, ...safeUser } = user;
   res.json({ token, user: safeUser });
-});
+}));
 
 // ---------- WALKTHROUGH REQUEST (PUBLIC) ----------
-app.post('/api/walkthrough', (req, res) => {
+app.post('/api/walkthrough', asyncRoute(async (req, res) => {
   const { name, email, department, notes } = req.body || {};
   if (!name || !email || !department) {
     return res.status(400).json({ error: 'Name, email, and department are required.' });
   }
-  db.prepare('INSERT INTO walkthrough_requests (name, email, department, notes) VALUES (?, ?, ?, ?)').run(
+  (await db.prepare('INSERT INTO walkthrough_requests (name, email, department, notes) VALUES (?, ?, ?, ?)').run(
     String(name).trim(),
     String(email).trim(),
     String(department).trim(),
     notes ? String(notes).trim() : ''
-  );
+  ));
   res.status(201).json({ message: 'Walkthrough request submitted. Our team will reach out shortly.' });
-});
+}));
 
 // ---------- NOTIFICATIONS ----------
-app.get('/api/notifications', authMiddleware, (req, res) => {
-  const items = db
+app.get('/api/notifications', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const items = (await db
     .prepare('SELECT id, title, message, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY id DESC')
-    .all(req.user.id);
+    .all(req.user.id));
   const unreadCount = items.filter((n) => !n.is_read).length;
   res.json({ notifications: items, unreadCount });
-});
+}));
 
-app.post('/api/notifications/read-all', authMiddleware, (req, res) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(req.user.id);
+app.post('/api/notifications/read-all', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  (await db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(req.user.id));
   res.json({ ok: true });
-});
+}));
 
 // ---------- GLOBAL SEARCH ----------
-app.get('/api/search', authMiddleware, (req, res) => {
+app.get('/api/search', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   if (!q) return res.json({ courses: [], contests: [] });
-  const courses = db
+  const courses = (await db
     .prepare('SELECT id, title, category FROM courses WHERE lower(title) LIKE ? OR lower(category) LIKE ? LIMIT 5')
-    .all(`%${q}%`, `%${q}%`);
-  const contests = db
+    .all(`%${q}%`, `%${q}%`));
+  const contests = (await db
     .prepare('SELECT id, title, status, category FROM contests WHERE lower(title) LIKE ? OR lower(arena_title) LIKE ? LIMIT 5')
-    .all(`%${q}%`, `%${q}%`);
+    .all(`%${q}%`, `%${q}%`));
   res.json({ courses, contests });
-});
+}));
 
 // ---------- DASHBOARD ----------
-app.get('/api/dashboard', authMiddleware, (req, res) => {
+app.get('/api/dashboard', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const levelInfo = getLevelProgress(req.user.xp);
   const activityTime = (timestamp) => {
     const date = new Date(String(timestamp).replace(' ', 'T') + (String(timestamp).includes('T') ? '' : 'Z'));
@@ -224,7 +243,7 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
     const days = Math.floor(hours / 24);
     return days === 1 ? 'Yesterday' : `${days}d ago`;
   };
-  const enrollments = db
+  const enrollments = (await db
     .prepare(
       `SELECT c.*, e.status, e.progress_pct, e.xp_earned
        FROM enrollments e
@@ -232,9 +251,9 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
        WHERE e.user_id = ?
        ORDER BY e.status = 'in_progress' DESC, c.created_at DESC`
     )
-    .all(req.user.id);
+    .all(req.user.id));
 
-  const assignmentStats = db
+  const assignmentStats = (await db
     .prepare(
       `SELECT COUNT(ci.id) as total,
               SUM(CASE WHEN cic.item_id IS NOT NULL THEN 1 ELSE 0 END) as completed
@@ -243,9 +262,9 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
        LEFT JOIN course_item_completions cic ON cic.item_id = ci.id AND cic.user_id = ?
        WHERE e.user_id = ?`
     )
-    .get(req.user.id, req.user.id);
+    .get(req.user.id, req.user.id));
 
-  const recentSubmissions = db
+  const recentSubmissions = (await db
     .prepare(
       `SELECT p.title, p.difficulty, s.verdict, s.submitted_at
        FROM submissions s
@@ -254,7 +273,7 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
        ORDER BY s.id DESC
        LIMIT 5`
     )
-    .all(req.user.id)
+    .all(req.user.id))
     .map((r) => ({
       type: 'problem',
       title: `Solved "${r.title}"`,
@@ -263,7 +282,7 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
       timeLabel: activityTime(r.submitted_at),
     }));
 
-  const recentQuizzes = db
+  const recentQuizzes = (await db
     .prepare(
       `SELECT c.title, qa.score, qa.total_questions, qa.completed_at
        FROM contest_quiz_attempts qa
@@ -272,7 +291,7 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
        ORDER BY qa.id DESC
        LIMIT 3`
     )
-    .all(req.user.id)
+    .all(req.user.id))
     .map((q) => {
       const pct = q.total_questions ? Math.round((q.score / q.total_questions) * 100) : 0;
       return {
@@ -288,26 +307,33 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
   const recentActivity = [...recentSubmissions, ...recentQuizzes]
     .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 8);
 
-  const xpLeaderboard = db
+  const xpLeaderboard = (await db
     .prepare(
       `SELECT id, name, xp, avatar_initials
        FROM users
        ORDER BY xp DESC, id ASC
        LIMIT 5`
     )
-    .all();
+    .all());
 
-  const challengeSolved = db.prepare(`SELECT 1 FROM submissions s JOIN problems p ON p.id = s.problem_id
-    WHERE s.user_id = ? AND p.contest_id = 'cie-3-a-to-k' AND p.code = 'A' AND s.verdict = 'Accepted' LIMIT 1`).get(req.user.id);
+  const challengeSolved = (await db.prepare(`SELECT 1 FROM submissions s JOIN problems p ON p.id = s.problem_id
+    WHERE s.user_id = ? AND p.contest_id = 'cie-3-a-to-k' AND p.code = 'A' AND s.verdict = 'Accepted' LIMIT 1`).get(req.user.id));
 
   const nowIst = new Date(Date.now() + 330 * 60 * 1000);
   const weekStart = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() - nowIst.getUTCDay()) - 330 * 60 * 1000).toISOString();
-  const weeklySolved = db.prepare(`SELECT COUNT(DISTINCT problem_id) AS count FROM submissions
-    WHERE user_id = ? AND verdict = 'Accepted' AND datetime(submitted_at) >= datetime(?)`).get(req.user.id, weekStart)?.count || 0;
-  const activityDays = db.prepare(`SELECT DISTINCT date(submitted_at, '+5 hours', '+30 minutes') AS day FROM submissions
-    WHERE user_id = ? AND verdict = 'Accepted' AND datetime(submitted_at) >= datetime(?)
-    UNION SELECT DISTINCT date(completed_at, '+5 hours', '+30 minutes') AS day FROM contest_quiz_attempts
-    WHERE user_id = ? AND datetime(completed_at) >= datetime(?)`).all(req.user.id, weekStart, req.user.id, weekStart).map((row) => row.day);
+  const acceptedRows = await db.prepare(`SELECT problem_id, submitted_at FROM submissions
+    WHERE user_id = ? AND verdict = 'Accepted'`).all(req.user.id);
+  const completedRows = await db.prepare('SELECT completed_at FROM contest_quiz_attempts WHERE user_id = ?').all(req.user.id);
+  const asDate = (value) => {
+    const input = String(value || '');
+    return new Date(input.includes('T') ? input : `${input.replace(' ', 'T')}Z`);
+  };
+  const weekStartMs = new Date(weekStart).getTime();
+  const weeklyRows = acceptedRows.filter((row) => asDate(row.submitted_at).getTime() >= weekStartMs);
+  const weeklySolved = new Set(weeklyRows.map((row) => row.problem_id)).size;
+  const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const activityDays = [...new Set([...weeklyRows.map((row) => row.submitted_at), ...completedRows.map((row) => row.completed_at)]
+    .map(asDate).filter((date) => date.getTime() >= weekStartMs).map((date) => dayFormatter.format(date)))];
 
   const activeCount = enrollments.filter((e) => e.status === 'in_progress').length;
   res.json({
@@ -341,18 +367,18 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
       { id: 'explorer', title: 'Skill Explorer', rarity: 'COMMON', tone: 'gray' },
     ],
   });
-});
+}));
 
 // ---------- COURSES ----------
-app.get('/api/courses', authMiddleware, (req, res) => {
+app.get('/api/courses', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const { filter = 'all', q = '', sort = 'newest' } = req.query;
-  const rows = db
+  const rows = (await db
     .prepare(
       `SELECT c.*, e.status as enrollment_status, e.progress_pct, e.xp_earned
        FROM courses c
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = ?`
     )
-    .all(req.user.id);
+    .all(req.user.id));
 
   let filtered = rows;
   if (filter === 'my') {
@@ -376,21 +402,21 @@ app.get('/api/courses', authMiddleware, (req, res) => {
   }
 
   res.json({ courses: filtered });
-});
+}));
 
-app.get('/api/courses/:courseId', authMiddleware, (req, res) => {
-  const course = db
+app.get('/api/courses/:courseId', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const course = (await db
     .prepare(
       `SELECT c.*, e.status as enrollment_status, e.progress_pct, e.xp_earned
        FROM courses c
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = ?
        WHERE c.id = ?`
     )
-    .get(req.user.id, req.params.courseId);
+    .get(req.user.id, req.params.courseId));
 
   if (!course) return res.status(404).json({ error: 'Course not found' });
 
-  const items = db
+  const items = (await db
     .prepare(
       `SELECT ci.*, CASE WHEN cic.item_id IS NOT NULL THEN 1 ELSE 0 END as is_completed
        FROM course_items ci
@@ -398,78 +424,78 @@ app.get('/api/courses/:courseId', authMiddleware, (req, res) => {
        WHERE ci.course_id = ?
        ORDER BY ci.sort_order ASC`
     )
-    .all(req.user.id, course.id);
+    .all(req.user.id, course.id));
 
   res.json({ course, items });
-});
+}));
 
-app.post('/api/courses/:courseId/enroll', authMiddleware, (req, res) => {
-  const course = db.prepare('SELECT id FROM courses WHERE id = ?').get(req.params.courseId);
+app.post('/api/courses/:courseId/enroll', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const course = (await db.prepare('SELECT id FROM courses WHERE id = ?').get(req.params.courseId));
   if (!course) return res.status(404).json({ error: 'Course not found' });
 
-  const existing = db
+  const existing = (await db
     .prepare('SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?')
-    .get(req.user.id, course.id);
+    .get(req.user.id, course.id));
   if (!existing) {
-    db.prepare(`INSERT INTO enrollments (user_id, course_id, status, progress_pct, xp_earned) VALUES (?, ?, 'in_progress', 0, 0)`).run(
+    (await db.prepare(`INSERT INTO enrollments (user_id, course_id, status, progress_pct, xp_earned) VALUES (?, ?, 'in_progress', 0, 0)`).run(
       req.user.id,
       course.id
-    );
-    db.prepare('UPDATE courses SET enrolled_count = enrolled_count + 1 WHERE id = ?').run(course.id);
+    ));
+    (await db.prepare('UPDATE courses SET enrolled_count = enrolled_count + 1 WHERE id = ?').run(course.id));
   }
   res.json({ ok: true });
-});
+}));
 
-app.post('/api/courses/:courseId/items/:itemId/toggle', authMiddleware, (req, res) => {
-  const item = db
+app.post('/api/courses/:courseId/items/:itemId/toggle', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const item = (await db
     .prepare('SELECT * FROM course_items WHERE id = ? AND course_id = ?')
-    .get(Number(req.params.itemId), req.params.courseId);
+    .get(Number(req.params.itemId), req.params.courseId));
   if (!item) return res.status(404).json({ error: 'Item not found' });
 
-  const completed = db
+  const completed = (await db
     .prepare('SELECT 1 FROM course_item_completions WHERE user_id = ? AND item_id = ?')
-    .get(req.user.id, item.id);
+    .get(req.user.id, item.id));
 
   if (completed) {
-    db.prepare('DELETE FROM course_item_completions WHERE user_id = ? AND item_id = ?').run(req.user.id, item.id);
+    (await db.prepare('DELETE FROM course_item_completions WHERE user_id = ? AND item_id = ?').run(req.user.id, item.id));
   } else {
-    db.prepare('INSERT INTO course_item_completions (user_id, item_id) VALUES (?, ?)').run(req.user.id, item.id);
+    (await db.prepare('INSERT INTO course_item_completions (user_id, item_id) VALUES (?, ?)').run(req.user.id, item.id));
   }
 
-  const allItems = db.prepare('SELECT id, points FROM course_items WHERE course_id = ?').all(req.params.courseId);
-  const doneRows = db
+  const allItems = (await db.prepare('SELECT id, points FROM course_items WHERE course_id = ?').all(req.params.courseId));
+  const doneRows = (await db
     .prepare(
       `SELECT ci.id, ci.points FROM course_items ci
        JOIN course_item_completions cic ON cic.item_id = ci.id
        WHERE ci.course_id = ? AND cic.user_id = ?`
     )
-    .all(req.params.courseId, req.user.id);
+    .all(req.params.courseId, req.user.id));
 
   const pct = allItems.length ? Math.round((doneRows.length / allItems.length) * 100) : 0;
   const xpEarned = doneRows.reduce((acc, r) => acc + r.points, 0);
   const status = pct === 100 ? 'completed' : 'in_progress';
 
-  db.prepare(
+  (await db.prepare(
     `UPDATE enrollments SET progress_pct = ?, xp_earned = ?, status = ? WHERE user_id = ? AND course_id = ?`
-  ).run(pct, xpEarned, status, req.user.id, req.params.courseId);
+  ).run(pct, xpEarned, status, req.user.id, req.params.courseId));
 
   res.json({ completed: !completed, progress_pct: pct, xp_earned: xpEarned });
-});
+}));
 
 // ---------- CONTESTS ----------
-app.get('/api/contests', authMiddleware, (req, res) => {
+app.get('/api/contests', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const { tab = 'all', q = '', status = 'all', type = 'all', access = 'all', mine = 'all', sort = 'newest', page = '1', limit = '3' } =
     req.query;
 
-  const contests = db
+  const contests = (await db
     .prepare(
-      `SELECT c.*,
-              (SELECT COUNT(*) FROM problems p WHERE p.contest_id = c.id AND p.code NOT LIKE 'archive:%') as problem_count,
-              cr.id as registration_id
+      `SELECT c.*, COALESCE(pc.problem_count, 0) as problem_count, cr.id as registration_id
        FROM contests c
-       LEFT JOIN contest_registrations cr ON cr.contest_id = c.id AND cr.user_id = ?`
+       LEFT JOIN contest_registrations cr ON cr.contest_id = c.id AND cr.user_id = ?
+       LEFT JOIN (SELECT contest_id, COUNT(*) as problem_count FROM problems WHERE code NOT LIKE 'archive:%' GROUP BY contest_id) pc
+         ON pc.contest_id = c.id`
     )
-    .all(req.user.id);
+    .all(req.user.id));
 
   // Keep the C Section records intact, but hide that contest from the list.
   let filtered = contests.filter((contest) => contest.id !== 'cie-3-c-section');
@@ -511,20 +537,20 @@ app.get('/api/contests', authMiddleware, (req, res) => {
     page: safePage,
     totalPages,
   });
-});
+}));
 
-function buildContestScoreSummary(contestId, userId) {
-  const problems = db
+async function buildContestScoreSummary(contestId, userId) {
+  const problems = (await db
     .prepare("SELECT id, code, title, points FROM problems WHERE contest_id = ? AND code NOT LIKE 'archive:%' ORDER BY code ASC")
-    .all(contestId);
+    .all(contestId));
 
-  const problemBreakdown = problems.map((p) => {
-    const accepted = db
+  const problemBreakdown = await Promise.all(problems.map(async (p) => {
+    const accepted = (await db
       .prepare(`SELECT runtime_ms, submitted_at FROM submissions WHERE user_id = ? AND problem_id = ? AND verdict = 'Accepted' ORDER BY id ASC LIMIT 1`)
-      .get(userId, p.id);
-    const attempts = db
+      .get(userId, p.id));
+    const attempts = (await db
       .prepare('SELECT COUNT(*) as cnt FROM submissions WHERE user_id = ? AND problem_id = ?')
-      .get(userId, p.id)?.cnt || 0;
+      .get(userId, p.id))?.cnt || 0;
     return {
       code: p.code,
       title: p.title,
@@ -534,18 +560,18 @@ function buildContestScoreSummary(contestId, userId) {
       attempts,
       runtimeMs: accepted?.runtime_ms ?? null,
     };
-  });
+  }));
 
   const codingScore = problemBreakdown.reduce((acc, p) => acc + p.earnedPoints, 0);
   const maxCodingScore = problemBreakdown.reduce((acc, p) => acc + p.points, 0);
   const solvedCount = problemBreakdown.filter((p) => p.solved).length;
-  const totalSubmissions = db
+  const totalSubmissions = (await db
     .prepare("SELECT COUNT(*) as cnt FROM submissions s JOIN problems p ON p.id = s.problem_id WHERE s.contest_id = ? AND s.user_id = ? AND p.code NOT LIKE 'archive:%'")
-    .get(contestId, userId)?.cnt || 0;
+    .get(contestId, userId))?.cnt || 0;
 
-  const quizAttempt = db
+  const quizAttempt = (await db
     .prepare('SELECT score, total_questions FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-    .get(contestId, userId);
+    .get(contestId, userId));
 
   return {
     codingScore,
@@ -559,22 +585,22 @@ function buildContestScoreSummary(contestId, userId) {
   };
 }
 
-app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
-  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+app.get('/api/contests/:contestId', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const contest = (await db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId));
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
 
-  let registration = db
+  let registration = (await db
     .prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?')
-    .get(contest.id, req.user.id);
+    .get(contest.id, req.user.id));
 
   if (!registration) {
-    db.prepare('INSERT INTO contest_registrations (contest_id, user_id) VALUES (?, ?)').run(contest.id, req.user.id);
-    registration = db
+    (await db.prepare('INSERT INTO contest_registrations (contest_id, user_id) VALUES (?, ?)').run(contest.id, req.user.id));
+    registration = (await db
       .prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?')
-      .get(contest.id, req.user.id);
+      .get(contest.id, req.user.id));
   }
 
-  const problems = db
+  const problems = await Promise.all((await db
     .prepare(
       `SELECT id, contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb,
               description, examples_json, constraints_json, starter_code_json, test_cases_json, format_json
@@ -582,11 +608,11 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
        WHERE contest_id = ? AND code NOT LIKE 'archive:%'
        ORDER BY code ASC`
     )
-    .all(contest.id)
-    .map((p) => {
-      const accepted = db
+    .all(contest.id))
+    .map(async (p) => {
+      const accepted = (await db
         .prepare(`SELECT 1 FROM submissions WHERE user_id = ? AND problem_id = ? AND verdict = 'Accepted' LIMIT 1`)
-        .get(req.user.id, p.id);
+        .get(req.user.id, p.id));
       return {
         id: p.id,
         contest_id: p.contest_id,
@@ -605,17 +631,17 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
         sampleTests: JSON.parse(p.test_cases_json).filter((t) => t.isSample),
         solved: Boolean(accepted),
       };
-    });
+    }));
 
-  const quizAttempt = db
+  const quizAttempt = (await db
     .prepare('SELECT id, score, total_questions, answers_json, completed_at FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-    .get(contest.id, req.user.id);
+    .get(contest.id, req.user.id));
 
-  const quizQuestionCount = db
+  const quizQuestionCount = (await db
     .prepare('SELECT COUNT(*) as cnt FROM contest_quiz_questions WHERE contest_id = ?')
-    .get(contest.id)?.cnt || 0;
+    .get(contest.id))?.cnt || 0;
 
-  const scoreSummary = buildContestScoreSummary(contest.id, req.user.id);
+  const scoreSummary = await buildContestScoreSummary(contest.id, req.user.id);
 
   res.json({
     contest,
@@ -630,57 +656,57 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
     quizQuestionCount,
     scoreSummary,
   });
-});
+}));
 
 // ---------- QUIZZES ----------
-app.get('/api/quizzes', authMiddleware, (req, res) => {
-  const rows = db
+app.get('/api/quizzes', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const rows = (await db
     .prepare(
       `SELECT c.id, c.title, c.arena_title, c.category, c.status, c.display_date, c.requires_quiz,
               COUNT(q.id) as question_count
        FROM contests c
        JOIN contest_quiz_questions q ON q.contest_id = c.id
        WHERE c.id != 'cie-3-c-section'
-       GROUP BY c.id
+       GROUP BY c.id, c.title, c.arena_title, c.category, c.status, c.display_date, c.requires_quiz, c.starts_at
        ORDER BY c.starts_at DESC`
     )
-    .all();
+    .all());
 
-  const quizzes = rows.map((row) => {
-    const attempt = db
+  const quizzes = await Promise.all(rows.map(async (row) => {
+    const attempt = (await db
       .prepare('SELECT score, total_questions, completed_at FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-      .get(row.id, req.user.id);
-    const topics = db
+      .get(row.id, req.user.id));
+    const topics = (await db
       .prepare('SELECT DISTINCT topic FROM contest_quiz_questions WHERE contest_id = ?')
-      .all(row.id)
+      .all(row.id))
       .map((t) => t.topic);
     return {
       ...row,
       topics,
       attempt: attempt || null,
     };
-  });
+  }));
 
   res.json({ quizzes });
-});
+}));
 
 // Pre-CIE 3 MCQ Quiz endpoints
-app.get('/api/contests/:contestId/quiz', authMiddleware, (req, res) => {
-  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+app.get('/api/contests/:contestId/quiz', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const contest = (await db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId));
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
 
-  const questions = db
+  const questions = (await db
     .prepare(
       `SELECT id, question_number, topic, difficulty, question_text, code_snippet, options_json, correct_index, explanation
        FROM contest_quiz_questions
        WHERE contest_id = ?
        ORDER BY question_number ASC`
     )
-    .all(contest.id);
+    .all(contest.id));
 
-  const attempt = db
+  const attempt = (await db
     .prepare('SELECT id, score, total_questions, answers_json, completed_at FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-    .get(contest.id, req.user.id);
+    .get(contest.id, req.user.id));
 
   const parsedAnswers = attempt ? JSON.parse(attempt.answers_json || '{}') : null;
 
@@ -706,21 +732,21 @@ app.get('/api/contests/:contestId/quiz', authMiddleware, (req, res) => {
       ? { score: attempt.score, total_questions: attempt.total_questions, completed_at: attempt.completed_at }
       : null,
   });
-});
+}));
 
-app.post('/api/contests/:contestId/quiz/submit', authMiddleware, (req, res) => {
-  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+app.post('/api/contests/:contestId/quiz/submit', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const contest = (await db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId));
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
 
   const { answers = {} } = req.body || {};
-  const questions = db
+  const questions = (await db
     .prepare(
       `SELECT id, question_number, topic, difficulty, question_text, code_snippet, options_json, correct_index, explanation
        FROM contest_quiz_questions
        WHERE contest_id = ?
        ORDER BY question_number ASC`
     )
-    .all(contest.id);
+    .all(contest.id));
 
   if (questions.length === 0) {
     return res.status(400).json({ error: 'No quiz questions configured for this contest.' });
@@ -752,49 +778,49 @@ app.post('/api/contests/:contestId/quiz/submit', authMiddleware, (req, res) => {
     };
   });
 
-  const existing = db
+  const existing = (await db
     .prepare('SELECT id FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-    .get(contest.id, req.user.id);
+    .get(contest.id, req.user.id));
 
   const now = new Date().toISOString();
   if (existing) {
-    db.prepare(
+    (await db.prepare(
       'UPDATE contest_quiz_attempts SET answers_json = ?, score = ?, total_questions = ?, completed_at = ? WHERE id = ?'
-    ).run(JSON.stringify(answers), score, questions.length, now, existing.id);
+    ).run(JSON.stringify(answers), score, questions.length, now, existing.id));
   } else {
-    db.prepare(
+    (await db.prepare(
       'INSERT INTO contest_quiz_attempts (contest_id, user_id, answers_json, score, total_questions, completed_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(contest.id, req.user.id, JSON.stringify(answers), score, questions.length, now);
-    db.prepare('UPDATE users SET xp = xp + 50 WHERE id = ?').run(req.user.id);
+    ).run(contest.id, req.user.id, JSON.stringify(answers), score, questions.length, now));
+    (await db.prepare('UPDATE users SET xp = xp + 50 WHERE id = ?').run(req.user.id));
   }
 
   res.json({
     attempt: { score, total_questions: questions.length, completed_at: now },
     review,
   });
-});
+}));
 
 // Start (or fetch) the 2-hour descending arena timer for this user
-app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
-  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+app.post('/api/contests/:contestId/arena/start', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const contest = (await db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId));
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
 
   if (contest.requires_quiz) {
-    const quizAttempt = db
+    const quizAttempt = (await db
       .prepare('SELECT id FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
-      .get(contest.id, req.user.id);
+      .get(contest.id, req.user.id));
     if (!quizAttempt) {
       return res.status(403).json({ error: 'Complete the contest quiz before entering the coding arena.' });
     }
   }
 
-  let reg = db
+  let reg = (await db
     .prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?')
-    .get(contest.id, req.user.id);
+    .get(contest.id, req.user.id));
 
   if (!reg) {
-    db.prepare('INSERT INTO contest_registrations (contest_id, user_id) VALUES (?, ?)').run(contest.id, req.user.id);
-    reg = db.prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?').get(contest.id, req.user.id);
+    (await db.prepare('INSERT INTO contest_registrations (contest_id, user_id) VALUES (?, ?)').run(contest.id, req.user.id));
+    reg = (await db.prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?').get(contest.id, req.user.id));
   }
 
   if (reg.finished_at) {
@@ -808,10 +834,10 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
   if (!reg.started_at || !reg.ends_at || existingEndsMs <= now) {
     const startedAt = new Date(now).toISOString();
     const endsAt = new Date(now + durationMs).toISOString();
-    db.prepare(
+    (await db.prepare(
       'UPDATE contest_registrations SET started_at = ?, ends_at = ?, finished_at = NULL WHERE id = ?'
-    ).run(startedAt, endsAt, reg.id);
-    reg = db.prepare('SELECT * FROM contest_registrations WHERE id = ?').get(reg.id);
+    ).run(startedAt, endsAt, reg.id));
+    reg = (await db.prepare('SELECT * FROM contest_registrations WHERE id = ?').get(reg.id));
   }
 
   const remainingSeconds = Math.max(0, Math.floor((new Date(reg.ends_at).getTime() - Date.now()) / 1000));
@@ -821,26 +847,26 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
     finishedAt: reg.finished_at,
     remainingSeconds,
   });
-});
+}));
 
-app.post('/api/contests/:contestId/arena/finish', authMiddleware, (req, res) => {
+app.post('/api/contests/:contestId/arena/finish', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const now = new Date().toISOString();
-  db.prepare('UPDATE contest_registrations SET finished_at = ? WHERE contest_id = ? AND user_id = ?').run(
+  (await db.prepare('UPDATE contest_registrations SET finished_at = ? WHERE contest_id = ? AND user_id = ?').run(
     now,
     req.params.contestId,
     req.user.id
-  );
-  const scoreSummary = buildContestScoreSummary(req.params.contestId, req.user.id);
+  ));
+  const scoreSummary = await buildContestScoreSummary(req.params.contestId, req.user.id);
   res.json({ finishedAt: now, scoreSummary });
-});
+}));
 
-app.post('/api/contests/:contestId/reset', authMiddleware, (req, res) => {
-  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+app.post('/api/contests/:contestId/reset', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const contest = (await db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId));
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
 
-  db.prepare('DELETE FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id);
-  db.prepare('DELETE FROM submissions WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id);
-  db.prepare(
+  (await db.prepare('DELETE FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id));
+  (await db.prepare('DELETE FROM submissions WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id));
+  (await db.prepare(
     `UPDATE contest_registrations
      SET started_at = NULL,
          ends_at = NULL,
@@ -852,12 +878,12 @@ app.post('/api/contests/:contestId/reset', authMiddleware, (req, res) => {
          integrity_score = 100,
          activity_log_json = '[]'
      WHERE contest_id = ? AND user_id = ?`
-  ).run(contest.id, req.user.id);
+  ).run(contest.id, req.user.id));
 
   res.json({ ok: true, message: 'Attempt reset' });
-});
+}));
 
-app.post('/api/contests/:contestId/proctoring', authMiddleware, (req, res) => {
+app.post('/api/contests/:contestId/proctoring', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const { eventType } = req.body || {};
   const validFields = {
     tab_switch: 'tab_switches',
@@ -868,9 +894,9 @@ app.post('/api/contests/:contestId/proctoring', authMiddleware, (req, res) => {
   const col = validFields[eventType];
   if (!col) return res.status(400).json({ error: 'Invalid eventType' });
 
-  const reg = db
+  const reg = (await db
     .prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?')
-    .get(req.params.contestId, req.user.id);
+    .get(req.params.contestId, req.user.id));
   if (!reg) return res.status(404).json({ error: 'Registration not found' });
 
   const log = JSON.parse(reg.activity_log_json || '[]');
@@ -885,23 +911,23 @@ app.post('/api/contests/:contestId/proctoring', authMiddleware, (req, res) => {
     1;
   const newScore = Math.max(0, 100 - newTotalFlags * 5);
 
-  db.prepare(
+  (await db.prepare(
     `UPDATE contest_registrations
      SET ${col} = ${col} + 1, integrity_score = ?, activity_log_json = ?
      WHERE id = ?`
-  ).run(newScore, JSON.stringify(trimmed), reg.id);
+  ).run(newScore, JSON.stringify(trimmed), reg.id));
 
-  const updated = db.prepare('SELECT * FROM contest_registrations WHERE id = ?').get(reg.id);
+  const updated = (await db.prepare('SELECT * FROM contest_registrations WHERE id = ?').get(reg.id));
   res.json({
     registration: {
       ...updated,
       activity_log: JSON.parse(updated.activity_log_json || '[]'),
     },
   });
-});
+}));
 
 // Run sample tests, single test case, custom input, or batch of custom tests
-app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
+app.post('/api/contests/:contestId/run', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const {
     problemCode,
     language = 'Python',
@@ -910,9 +936,9 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
     testIndex = null,
     extraTests = [],
   } = req.body || {};
-  const problem = db
+  const problem = (await db
     .prepare("SELECT * FROM problems WHERE contest_id = ? AND code = ? AND code NOT LIKE 'archive:%'")
-    .get(req.params.contestId, problemCode);
+    .get(req.params.contestId, problemCode));
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
@@ -975,14 +1001,14 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
     totalCount: results.length,
     results,
   });
-});
+}));
 
 // Submit solution against ALL test cases
-app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => {
+app.post('/api/contests/:contestId/submit', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
   const { problemCode, language = 'Python', code = '' } = req.body || {};
-  const problem = db
+  const problem = (await db
     .prepare("SELECT * FROM problems WHERE contest_id = ? AND code = ? AND code NOT LIKE 'archive:%'")
-    .get(req.params.contestId, problemCode);
+    .get(req.params.contestId, problemCode));
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
@@ -1002,17 +1028,17 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
   }));
 
   // Award XP once if newly accepted
-  const priorAccepted = db
+  const priorAccepted = (await db
     .prepare(`SELECT id FROM submissions WHERE user_id = ? AND problem_id = ? AND verdict = 'Accepted' LIMIT 1`)
-    .get(req.user.id, problem.id);
+    .get(req.user.id, problem.id));
 
   if (verdict === 'Accepted' && !priorAccepted) {
-    db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(problem.points, req.user.id);
+    (await db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(problem.points, req.user.id));
   }
 
   const outputSummary = 'Practice preview: code was not executed.';
 
-  const insert = db
+  const insert = (await db
     .prepare(
       `INSERT INTO submissions (user_id, contest_id, problem_id, language, source_code, verdict, passed_tests, total_tests, runtime_ms, output_text)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -1028,14 +1054,14 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
       tests.length,
       avgRuntime,
       outputSummary
-    );
+    ));
 
-  const submission = db.prepare('SELECT * FROM submissions WHERE id = ?').get(Number(insert.lastInsertRowid));
+  const submission = (await db.prepare('SELECT * FROM submissions WHERE id = ?').get(Number(insert.lastInsertRowid)));
   res.json({ submission, testResults, simulated: true, pointsAwarded: !priorAccepted ? problem.points : 0 });
-});
+}));
 
-app.get('/api/submissions', authMiddleware, (req, res) => {
-  const rows = db
+app.get('/api/submissions', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const rows = (await db
     .prepare(
       `SELECT s.id, s.contest_id, s.language, s.source_code, s.verdict, s.passed_tests, s.total_tests,
               s.runtime_ms, s.output_text, s.submitted_at,
@@ -1046,12 +1072,12 @@ app.get('/api/submissions', authMiddleware, (req, res) => {
        WHERE s.user_id = ?
        ORDER BY s.id DESC`
     )
-    .all(req.user.id);
+    .all(req.user.id));
   res.json({ submissions: rows });
-});
+}));
 
-app.get('/api/submissions/:submissionId', authMiddleware, (req, res) => {
-  const submission = db
+app.get('/api/submissions/:submissionId', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const submission = (await db
     .prepare(
       `SELECT s.*, p.code AS problem_code, p.title AS problem_title, c.title AS contest_title
        FROM submissions s
@@ -1059,13 +1085,13 @@ app.get('/api/submissions/:submissionId', authMiddleware, (req, res) => {
        JOIN contests c ON c.id = s.contest_id
        WHERE s.id = ? AND s.user_id = ?`
     )
-    .get(req.params.submissionId, req.user.id);
+    .get(req.params.submissionId, req.user.id));
   if (!submission) return res.status(404).json({ error: 'Submission not found.' });
   res.json({ submission });
-});
+}));
 
-app.get('/api/contests/:contestId/submissions', authMiddleware, (req, res) => {
-  const rows = db
+app.get('/api/contests/:contestId/submissions', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const rows = (await db
     .prepare(
       `SELECT s.*, CASE WHEN p.code LIKE 'archive:%' THEN substr(p.code, -1) ELSE p.code END as problem_code, p.title as problem_title
        FROM submissions s
@@ -1073,12 +1099,12 @@ app.get('/api/contests/:contestId/submissions', authMiddleware, (req, res) => {
        WHERE s.contest_id = ? AND s.user_id = ?
        ORDER BY s.id DESC`
     )
-    .all(req.params.contestId, req.user.id);
+    .all(req.params.contestId, req.user.id));
   res.json({ submissions: rows });
-});
+}));
 
-app.get('/api/contests/:contestId/leaderboard', authMiddleware, (req, res) => {
-  const rows = db
+app.get('/api/contests/:contestId/leaderboard', asyncRoute(authMiddleware), asyncRoute(async (req, res) => {
+  const rows = (await db
     .prepare(
       `SELECT u.id as user_id, u.name, u.avatar_initials,
               COUNT(DISTINCT CASE WHEN s.verdict = 'Accepted' THEN s.problem_id END) as solved_count,
@@ -1093,13 +1119,13 @@ app.get('/api/contests/:contestId/leaderboard', authMiddleware, (req, res) => {
          AND EXISTS (SELECT 1 FROM problems active_problem WHERE active_problem.id = s.problem_id AND active_problem.code NOT LIKE 'archive:%')
        LEFT JOIN problems p ON p.id = s.problem_id
        WHERE cr.contest_id = ?
-       GROUP BY u.id
+       GROUP BY u.id, u.name, u.avatar_initials
        ORDER BY total_points DESC, solved_count DESC, u.id ASC`
     )
-    .all(req.params.contestId);
+    .all(req.params.contestId));
 
   res.json({ leaderboard: rows });
-});
+}));
 
 // Serve built frontend in production (or when dist/ exists)
 if (fs.existsSync(distDir)) {
@@ -1123,7 +1149,16 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`BMSCE LMS server running on http://localhost:${PORT}`);
+app.use((error, _req, res, _next) => {
+  console.error('Request failed:', error);
+  res.status(500).json({ error: 'The service could not complete the request.' });
 });
+
+if (!process.env.NETLIFY && !process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`BMSCE LMS server running on http://localhost:${PORT}`);
+  });
+}
+
+export default app;
 

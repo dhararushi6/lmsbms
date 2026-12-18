@@ -2,16 +2,46 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { createPostgresAdapter } from './postgres.js';
+import pg from 'pg';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'data.sqlite');
+const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NETLIFY_DB_URL;
+export const isPostgres = Boolean(databaseUrl);
+let database;
+let postgresPool;
+if (isPostgres) {
+  pg.types.setTypeParser(20, (value) => Number(value));
+  postgresPool = new pg.Pool({ connectionString: databaseUrl, max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 });
+  database = createPostgresAdapter(postgresPool);
+} else {
+  if (process.env.NETLIFY || process.env.VERCEL) throw new Error('A persistent PostgreSQL database is required. Set DATABASE_URL or POSTGRES_URL.');
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  database = new DatabaseSync(dbPath);
+}
+export const db = database;
 
-fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+export async function initializeDatabase(initialize) {
+  if (!postgresPool) return initialize();
+  const client = await postgresPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [638201]);
+    database.useClient(client);
+    await initialize();
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    database.useClient(null);
+    client.release();
+  }
+}
 
-export const db = new DatabaseSync(dbPath);
-
-export function initSchema() {
-  db.exec(`
+export async function initSchema() {
+  await db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
     PRAGMA synchronous = NORMAL;
@@ -201,14 +231,19 @@ export function initSchema() {
     );
   `);
 
-  // Safe migration for existing SQLite files
+  // Safe migration for existing database files.
+  if (isPostgres) {
+    await db.exec('ALTER TABLE contests ADD COLUMN IF NOT EXISTS requires_quiz INTEGER NOT NULL DEFAULT 0');
+    await db.exec('ALTER TABLE problems ADD COLUMN IF NOT EXISTS format_json TEXT');
+    return;
+  }
   try {
-    db.exec('ALTER TABLE contests ADD COLUMN requires_quiz INTEGER NOT NULL DEFAULT 0');
+    await db.exec('ALTER TABLE contests ADD COLUMN requires_quiz INTEGER NOT NULL DEFAULT 0');
   } catch {
     // column already exists
   }
   try {
-    db.exec('ALTER TABLE problems ADD COLUMN format_json TEXT');
+    await db.exec('ALTER TABLE problems ADD COLUMN format_json TEXT');
   } catch {
     // column already exists
   }

@@ -412,31 +412,31 @@ int main() {
   },
 ];
 
-export function seedUserDefaults(userId) {
+export async function seedUserDefaults(userId) {
   const insertEnrollment = db.prepare(`
     INSERT OR IGNORE INTO enrollments (user_id, course_id, status, progress_pct, xp_earned)
     VALUES (?, ?, ?, ?, ?)
   `);
-  insertEnrollment.run(userId, 'placement-readiness-2028', 'completed', 100, 1000);
-  insertEnrollment.run(userId, 'competitive-coding', 'in_progress', 99, 0);
-  insertEnrollment.run(userId, 'environmental-studies', 'in_progress', 88, 0);
+  (await insertEnrollment.run(userId, 'placement-readiness-2028', 'completed', 100, 1000));
+  (await insertEnrollment.run(userId, 'competitive-coding', 'in_progress', 99, 0));
+  (await insertEnrollment.run(userId, 'environmental-studies', 'in_progress', 88, 0));
 
-  const notifCount = db.prepare('SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ?').get(userId);
+  const notifCount = (await db.prepare('SELECT COUNT(*) as cnt FROM notifications WHERE user_id = ?').get(userId));
   if (!notifCount || notifCount.cnt === 0) {
     const insertNotif = db.prepare(`
       INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, ?)
     `);
-    insertNotif.run(userId, 'CIE 3 for C Section (12 PM – 2 PM) is LIVE', 'Enter the Arena now. 2 hours remaining on the contest clock.', 0);
-    insertNotif.run(userId, 'Competitive Coding: 99% Complete', 'Finish the final module to claim your 100 XP bonus.', 0);
-    insertNotif.run(userId, "Today's Challenge: Signal Grid", 'Solve today’s featured problem to earn +100 pts.', 0);
+    (await insertNotif.run(userId, 'CIE 3 for C Section (12 PM – 2 PM) is LIVE', 'Enter the Arena now. 2 hours remaining on the contest clock.', 0));
+    (await insertNotif.run(userId, 'Competitive Coding: 99% Complete', 'Finish the final module to claim your 100 XP bonus.', 0));
+    (await insertNotif.run(userId, "Today's Challenge: Signal Grid", 'Solve today’s featured problem to earn +100 pts.', 0));
   }
 
-  db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-c-section', ?)`).run(userId);
-  db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-a-to-k', ?)`).run(userId);
-  db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-2-a-to-k', ?)`).run(userId);
+  (await db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-c-section', ?)`).run(userId));
+  (await db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-3-a-to-k', ?)`).run(userId));
+  (await db.prepare(`INSERT OR IGNORE INTO contest_registrations (contest_id, user_id) VALUES ('cie-2-a-to-k', ?)`).run(userId));
 }
 
-export function seedDatabase() {
+export async function seedDatabase() {
   const passwordHash = bcrypt.hashSync('Demo@1234', 10);
 
   // Courses (idempotent)
@@ -444,7 +444,7 @@ export function seedDatabase() {
     INSERT OR IGNORE INTO courses (id, title, category, description, instructor_name, instructor_initials, xp_reward, lesson_count, duration_minutes, enrolled_count, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  insertCourse.run(
+  (await insertCourse.run(
     'placement-readiness-2028',
     'Placement Readiness System -2024-2028 BATCH',
     'Quantitative Aptitude & Reasoning',
@@ -456,8 +456,8 @@ export function seedDatabase() {
     180,
     3347,
     '2026-10-01T09:00:00Z'
-  );
-  insertCourse.run(
+  ));
+  (await insertCourse.run(
     'competitive-coding',
     'Competitive Coding',
     'Data Structures',
@@ -469,8 +469,8 @@ export function seedDatabase() {
     90,
     1476,
     '2026-11-15T09:00:00Z'
-  );
-  insertCourse.run(
+  ));
+  (await insertCourse.run(
     'environmental-studies',
     'Environmental Studies',
     'General Studies',
@@ -482,25 +482,25 @@ export function seedDatabase() {
     240,
     3365,
     '2026-10-20T09:00:00Z'
-  );
+  ));
 
   // Course items (if none exist)
-  const existingItem = db.prepare('SELECT id FROM course_items LIMIT 1').get();
+  const existingItem = (await db.prepare('SELECT id FROM course_items LIMIT 1').get());
   if (!existingItem) {
     const insertItem = db.prepare(`
       INSERT INTO course_items (course_id, title, item_type, duration_minutes, points, sort_order)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
-    insertItem.run('competitive-coding', 'Introduction to Time & Space Complexity', 'lesson', 35, 25, 1);
-    insertItem.run('competitive-coding', 'Hash Maps & Two-Pointer Patterns', 'lesson', 40, 25, 2);
-    insertItem.run('competitive-coding', 'CIE 3 Practice Set: Arrays & Stacks', 'assignment', 60, 50, 3);
-    insertItem.run('placement-readiness-2028', 'Number Systems & Percentages', 'lesson', 50, 300, 1);
-    insertItem.run('placement-readiness-2028', 'Permutations & Probability', 'lesson', 60, 350, 2);
-    insertItem.run('placement-readiness-2028', 'Mock Placement Assessment 1', 'assignment', 70, 350, 3);
-    insertItem.run('environmental-studies', 'Ecosystems & Biodiversity', 'lesson', 45, 0, 1);
-    insertItem.run('environmental-studies', 'Renewable Energy Systems', 'lesson', 60, 0, 2);
-    insertItem.run('environmental-studies', 'Water Resource Policy', 'lesson', 55, 0, 3);
-    insertItem.run('environmental-studies', 'Sustainability Case Study', 'assignment', 80, 0, 4);
+    (await insertItem.run('competitive-coding', 'Introduction to Time & Space Complexity', 'lesson', 35, 25, 1));
+    (await insertItem.run('competitive-coding', 'Hash Maps & Two-Pointer Patterns', 'lesson', 40, 25, 2));
+    (await insertItem.run('competitive-coding', 'CIE 3 Practice Set: Arrays & Stacks', 'assignment', 60, 50, 3));
+    (await insertItem.run('placement-readiness-2028', 'Number Systems & Percentages', 'lesson', 50, 300, 1));
+    (await insertItem.run('placement-readiness-2028', 'Permutations & Probability', 'lesson', 60, 350, 2));
+    (await insertItem.run('placement-readiness-2028', 'Mock Placement Assessment 1', 'assignment', 70, 350, 3));
+    (await insertItem.run('environmental-studies', 'Ecosystems & Biodiversity', 'lesson', 45, 0, 1));
+    (await insertItem.run('environmental-studies', 'Renewable Energy Systems', 'lesson', 60, 0, 2));
+    (await insertItem.run('environmental-studies', 'Water Resource Policy', 'lesson', 55, 0, 3));
+    (await insertItem.run('environmental-studies', 'Sustainability Case Study', 'assignment', 80, 0, 4));
   }
 
   // Contests (matches Image 6 + user's requested CIE 3 for C Section 12 PM to 2 PM + CIE 3 A to K Section)
@@ -519,7 +519,7 @@ export function seedDatabase() {
       requires_quiz = excluded.requires_quiz
   `);
 
-  upsertContest.run(
+  (await upsertContest.run(
     'cie-3-c-section',
     'CIE 3 for C Section',
     'CIE 3 for C Section',
@@ -537,11 +537,11 @@ export function seedDatabase() {
     '19-Dec-2026 · 11:15 AM - 01:15 PM',
     'Continuous Internal Evaluation (CIE 3) for C Section scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. The 10-question quiz is optional; solve the 4 DP & Backtracking coding problems in the arena.',
     0
-  );
+  ));
 
-  db.prepare('UPDATE contests SET duration_seconds = ? WHERE id = ?').run(7200, 'cie-3-c-section');
+  (await db.prepare('UPDATE contests SET duration_seconds = ? WHERE id = ?').run(7200, 'cie-3-c-section'));
 
-  upsertContest.run(
+  (await upsertContest.run(
     'cie-2-a-to-k',
     'CIE 2 A to K Section December 2026',
     'CIE 3 A to K Section',
@@ -559,9 +559,9 @@ export function seedDatabase() {
     '05-Dec-2026 at 09:00 AM',
     'CIE 2 assessment for Sections A to K covering algorithmic and data structure problems.',
     0
-  );
+  ));
 
-  upsertContest.run(
+  (await upsertContest.run(
     'cie-1-5c-5p',
     'CIE 1 5C 5P 4th NOV 2026',
     'CIE 1 5C 5P 4th NOV 2026',
@@ -579,9 +579,9 @@ export function seedDatabase() {
     '04-Nov-2026 at 12:10 PM',
     'CIE 1 lab evaluation for 5C and 5P sections.',
     0
-  );
+  ));
 
-  upsertContest.run(
+  (await upsertContest.run(
     'cie-1-dummy',
     'CIE 1 Dummy',
     'CIE 1 Dummy',
@@ -599,9 +599,9 @@ export function seedDatabase() {
     '22-Oct-2026 at 09:50 AM',
     'Practice warm-up contest environment check for CIE 1.',
     0
-  );
+  ));
 
-  upsertContest.run(
+  (await upsertContest.run(
     'cie-3-a-to-k',
     'CIE 3 A to K Section December 2026',
     'CIE 3 A to K Section',
@@ -619,7 +619,7 @@ export function seedDatabase() {
     '19-Dec-2026 · 11:15 AM - 01:15 PM',
     'Continuous Internal Evaluation (CIE 3) for Sections A to K scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. The 10-question quiz is optional; solve the 4 DP & Backtracking coding problems in the arena.',
     0
-  );
+  ));
 
   // Seed problems for all CIE 3 & CIE 2 contests
   const upsertProblem = db.prepare(`
@@ -641,15 +641,15 @@ export function seedDatabase() {
     const selectedProblems = contestId.startsWith('cie-3-') ? EXTRA_CIE3_PROBLEMS : EASY_LEETCODE_PROBLEMS;
     if (contestId.startsWith('cie-3-')) {
       // Keep old problem rows for historical submissions, but free their codes for the new set.
-      const existing = db.prepare("SELECT id, code, title FROM problems WHERE contest_id = ? AND code NOT LIKE 'archive:%'").all(contestId);
+      const existing = (await db.prepare("SELECT id, code, title FROM problems WHERE contest_id = ? AND code NOT LIKE 'archive:%'").all(contestId));
       const archive = db.prepare('UPDATE problems SET code = ? WHERE id = ?');
       for (const old of existing) {
         const replacement = selectedProblems.find((p) => p.code === old.code);
-        if (!replacement || replacement.title !== old.title) archive.run(`archive:${old.id}:${old.code}`, old.id);
+        if (!replacement || replacement.title !== old.title) (await archive.run(`archive:${old.id}:${old.code}`, old.id));
       }
     }
     for (const p of selectedProblems) {
-      upsertProblem.run(
+      (await upsertProblem.run(
         contestId,
         p.code,
         p.title,
@@ -664,7 +664,7 @@ export function seedDatabase() {
         JSON.stringify(p.starterCode),
         JSON.stringify(p.testCases),
         p.format ? JSON.stringify(p.format) : null
-      );
+      ));
     }
   }
 
@@ -683,9 +683,9 @@ export function seedDatabase() {
   `);
 
   for (const contestId of ['cie-3-c-section', 'cie-3-a-to-k']) {
-    db.prepare('DELETE FROM contest_quiz_questions WHERE contest_id = ? AND question_number > 10').run(contestId);
+    (await db.prepare('DELETE FROM contest_quiz_questions WHERE contest_id = ? AND question_number > 10').run(contestId));
     for (const q of HARD_CIE3_QUIZ_QUESTIONS.slice(0, 10)) {
-      upsertQuizQ.run(
+      (await upsertQuizQ.run(
         contestId,
         q.question_number,
         q.topic,
@@ -695,7 +695,7 @@ export function seedDatabase() {
         JSON.stringify(q.options),
         q.correct_index,
         q.explanation
-      );
+      ));
     }
   }
 
@@ -706,13 +706,13 @@ export function seedDatabase() {
   `);
 
   for (const acc of GOOGLE_ACCOUNTS) {
-    insertUser.run(acc.name, acc.email, passwordHash, acc.xp, acc.level, acc.rank, acc.streak, acc.initials);
-    const u = db.prepare('SELECT id FROM users WHERE email = ?').get(acc.email);
-    if (u) seedUserDefaults(u.id);
+    (await insertUser.run(acc.name, acc.email, passwordHash, acc.xp, acc.level, acc.rank, acc.streak, acc.initials));
+    const u = (await db.prepare('SELECT id FROM users WHERE email = ?').get(acc.email));
+    if (u) await seedUserDefaults(u.id);
   }
 
   // Also ensure manshi@example.com works if used
-  insertUser.run('Manshi', 'manshi@example.com', passwordHash, 6948, 7, 'Engineer', 2, 'M');
-  const legacyUser = db.prepare('SELECT id FROM users WHERE email = ?').get('manshi@example.com');
-  if (legacyUser) seedUserDefaults(legacyUser.id);
+  (await insertUser.run('Manshi', 'manshi@example.com', passwordHash, 6948, 7, 'Engineer', 2, 'M'));
+  const legacyUser = (await db.prepare('SELECT id FROM users WHERE email = ?').get('manshi@example.com'));
+  if (legacyUser) await seedUserDefaults(legacyUser.id);
 }

@@ -1,14 +1,14 @@
 # BMSCE LMS
 
-A full-stack learning management and coding contest portal built with React, Vite, Tailwind CSS, Express, and SQLite (`node:sqlite`).
+A full-stack learning management and coding contest demo built with React, Vite, Express, and PostgreSQL on Vercel. Local development can use SQLite.
 
-> **Demo project** — seeded locally with realistic courses, contests, proctoring metrics, and runnable coding problems.
+> **Demo project** — seeded with courses, contests, and practice questions. Arena results are simulated and do not execute submitted code. The Google-styled account picker is also a demo, not Google OAuth.
 
 ## Tech Stack
 
 - **Frontend:** React 18, Vite, Tailwind CSS, React Router, `lucide-react`
-- **Backend:** Node.js, Express, built-in `node:sqlite`, `bcryptjs`, JWT
-- **Code Execution:** Local Python 3 & Node.js runner for Arena sample tests and submissions
+- **Backend:** Node.js, Express, PostgreSQL (or `node:sqlite` locally), `bcryptjs`, JWT
+- **Practice results:** Simulated test results and question-specific reference outputs
 
 ## Setup
 
@@ -17,12 +17,18 @@ npm install
 npm run dev
 ```
 
-- Frontend (Dev): `http://localhost:5175/bms-lms`
-- Production Single-Server (`npm run build && npm start`): `http://localhost:3001/bms-lms`
+- Frontend (Dev): `http://localhost:5175`
+- Production Single-Server (`npm run build && npm start`): `http://localhost:3001`
 
 ## Cloud Deployment
 
-Includes `Dockerfile`, `railway.json`, and `render.yaml` for full-stack Node 22+ (`node:sqlite`) + Python 3 deployment.
+### Vercel with PostgreSQL
+
+1. Connect a PostgreSQL database to the Vercel project, for example through the Neon Marketplace integration.
+2. In the project's production environment, configure `DATABASE_URL` (or `POSTGRES_URL`) with the database connection string. You may also set a long, random `JWT_SECRET`; otherwise, the application generates and stores one in the database. Never commit either value.
+3. Deploy the GitHub repository on Vercel with Node.js 22 or later. The `/api/*` routes run as a Vercel Function; the first request initializes the schema and demo data.
+
+The PostgreSQL database is separate from any previous deployment. Existing accounts and server-side submissions are not automatically copied.
 
 ## Demo Login Credentials
 
@@ -38,15 +44,15 @@ Includes `Dockerfile`, `railway.json`, and `render.yaml` for full-stack Node 22+
 - `/dashboard` — Level progression, XP/Streak/Courses/Assignments KPIs, Today's Challenge
 - `/courses` & `/courses/:courseId` — Course directory, filtering, enrollment, and workspace tabs
 - `/contests` & `/contests/:contestId` — Contest filtering, pagination, leaderboard, and proctoring integrity telemetry
-- `/contests/:contestId` & `/contests/:contestId/quiz` — Contest filtering, pagination, leaderboard, proctoring telemetry, and **mandatory 20-question Hard MCQ Pre-CIE 3 Qualifier** (Arrays & Hashing, Stacks & Parsing, Greedy & Stock DP, Math & Overflow Traps)
-- `/contests/:contestId/arena` — Coding Arena displaying **`CIE 3 for C Section`** / **`CIE 3 A to K Section`** in the top-left corner, a **2-hour (`02:00:00`) descending countdown timer**, Easy LeetCode problems with 6–7 test cases each, Python/JS/C++ live execution, custom test case builder, and detailed Submit/Finish flows
+- `/contests/:contestId` & `/contests/:contestId/quiz` — Contest details and a 10-question practice quiz
+- `/contests/:contestId/arena` — Coding arena with DP and backtracking problems, simulated practice results, and custom-input reference outputs
 
-## Deploy via GitHub (Render / Railway)
+## Deploy via GitHub
 
 ```bash
 git remote add origin https://github.com/<your-username>/<your-repo>.git
 git push -u origin main
 ```
 
-Then connect the GitHub repository in **Render** (uses `render.yaml`) or **Railway** (uses `railway.json` + `Dockerfile`).
+Connect the repository to the Vercel project and configure its PostgreSQL connection as described above.
 
