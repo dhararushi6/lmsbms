@@ -30,6 +30,11 @@ import { requestArenaFullscreen } from '../utils/fullscreen';
 import { rankContestEntries } from '../utils/contestRank';
 import { clearSavedSubmissions } from '../utils/submissionCache';
 
+const CIE3_SCHEDULE = {
+  startsAt: '2026-12-19T11:15:00+05:30',
+  endsAt: '2026-12-19T13:15:00+05:30',
+};
+
 export default function ContestDetailPage() {
   const { contestId } = useParams();
   const navigate = useNavigate();
@@ -94,6 +99,7 @@ export default function ContestDetailPage() {
   const arenaReady = Boolean(quizAttempt) || finished;
   const quizOverview = Boolean(quizAttempt) && activeTab === 'overview';
   const referenceContest = ['cie-2-a-to-k', 'cie-3-a-to-k', 'cie-3-c-section'].includes(contestId);
+  const isCie3 = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId);
   const registrationOpens = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 11:15 am' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
   const registrationCloses = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 01:15 pm' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
   const formatIst = (value) => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : 'Not provided';
@@ -467,8 +473,8 @@ export default function ContestDetailPage() {
                 <h2 className={`${finished ? 'text-sm' : 'text-base'} font-semibold text-white`}>Details</h2>
                 <p className="text-xs text-text-muted">All times in IST</p>
                 <div className={`${finished ? 'space-y-2' : 'space-y-3'} pt-2`}>
-                  <div className="flex items-start justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Starts</span><span className="text-right font-semibold text-white">{formatIst(contest.starts_at)}</span></div>
-                  <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Ends</span><span className="text-right font-semibold text-white">{formatIst(contest.ends_at)}</span></div>
+                  <div className="flex items-start justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Starts</span><span className="text-right font-semibold text-white">{formatIst(isCie3 ? CIE3_SCHEDULE.startsAt : contest.starts_at)}</span></div>
+                  <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Ends</span><span className="text-right font-semibold text-white">{formatIst(isCie3 ? CIE3_SCHEDULE.endsAt : contest.ends_at)}</span></div>
                   <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><UserPlus size={15} /> Reg. Opens</span><span className="text-right text-text-primary text-xs font-semibold">{registrationOpens}</span></div>
                   <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><UserPlus size={15} /> Reg. Closes</span><span className="text-right text-text-primary text-xs font-semibold">{registrationCloses}</span></div>
                   <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Clock size={15} /> Duration</span><span className="font-semibold text-white">{durationText}</span></div>

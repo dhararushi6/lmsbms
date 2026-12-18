@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Code2, Search, X } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
-import { apiFetch } from '../api/client';
+import { apiFetch, fetchLegacySubmissions } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { mergeSavedSubmissions, readSavedSubmissions, saveSubmissions, submissionKey } from '../utils/submissionCache';
 
@@ -37,6 +37,11 @@ export default function MySubmissionsPage() {
     let active = true;
     const saved = readSavedSubmissions(user);
     setSubmissions(mergeSavedSubmissions([], saved));
+    fetchLegacySubmissions(user).then((legacyRows) => {
+      if (!active || !legacyRows.length) return;
+      saveSubmissions(user, legacyRows);
+      setSubmissions((current) => mergeSavedSubmissions(current.filter((row) => !row.localOnly), readSavedSubmissions(user)));
+    });
     apiFetch('/api/submissions')
       .then((res) => {
         if (!active) return;

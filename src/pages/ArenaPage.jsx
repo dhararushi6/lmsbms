@@ -450,7 +450,7 @@ export default function ArenaPage() {
         title: !r.ok
           ? 'Runtime Error'
           : r.simulated
-          ? 'Reference output'
+          ? 'Practice input passed'
           : r.matched === true
           ? `Output Matched (${r.runtimeMs}ms)`
           : r.matched === false
@@ -1115,6 +1115,7 @@ export default function ArenaPage() {
                         </pre>
                       </div>
 
+                      {outputPayload.simulated && <p className="text-xs text-slate-600">Practice preview: code was not executed.</p>}
                       {outputPayload.usedSample && <p className="text-xs text-slate-600">Input could not be interpreted, so the example input was used.</p>}
 
                       <div className={`grid grid-cols-1 ${outputPayload.expected !== null && !outputPayload.simulated ? 'sm:grid-cols-2' : ''} gap-3`}>
