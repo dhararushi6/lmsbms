@@ -23,7 +23,6 @@ import {
   Users,
   Volume2,
   VolumeX,
-  Wifi,
   WifiOff,
   X,
   XCircle,
@@ -624,7 +623,7 @@ export default function ArenaPage() {
             }`}
             title="Contest time remaining"
           >
-            {networkOnline ? <Wifi size={13} aria-label="Network online" /> : <WifiOff size={13} aria-label="Network offline" />}
+            <WifiOff size={13} className="text-slate-400 shrink-0" aria-label={networkOnline ? 'Offline monitor' : 'Network offline'} />
             <Clock size={13} />
             <span>{formatCountdown(remainingSeconds)}</span>
             <button type="button" onClick={() => setMuted((m) => !m)} className="hover:text-white" aria-label={muted ? 'Unmute timer alert' : 'Mute timer alert'} title={muted ? 'Unmute timer alert' : 'Mute timer alert'}>
@@ -1316,7 +1315,7 @@ export default function ArenaPage() {
           <div className="w-full max-w-md rounded-card bg-[#0c1422] border border-[#26364b] p-5 shadow-xl text-[#e3ebf6]">
             <h3 className="font-bold text-base text-white">Finish & submit contest?</h3>
             <p className="mt-1.5 text-xs text-[#9baec4] leading-relaxed">
-              Review your progress before ending your contest session. The arena will be locked after you finish.
+              Review your progress before ending your contest session. You can return to the problems later.
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">

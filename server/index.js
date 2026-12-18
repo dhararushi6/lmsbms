@@ -793,12 +793,15 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
     reg = db.prepare('SELECT * FROM contest_registrations WHERE contest_id = ? AND user_id = ?').get(contest.id, req.user.id);
   }
 
+  if (reg.finished_at) {
+    return res.status(409).json({ error: 'You finished this contest — the arena is locked.' });
+  }
+
   const now = Date.now();
   const durationMs = (contest.duration_seconds || 7200) * 1000;
   const existingEndsMs = reg.ends_at ? new Date(reg.ends_at).getTime() : 0;
 
-  // A new visit after finishing starts a fresh attempt while retaining submissions.
-  if (!reg.started_at || !reg.ends_at || existingEndsMs <= now || reg.finished_at) {
+  if (!reg.started_at || !reg.ends_at || existingEndsMs <= now) {
     const startedAt = new Date(now).toISOString();
     const endsAt = new Date(now + durationMs).toISOString();
     db.prepare(
