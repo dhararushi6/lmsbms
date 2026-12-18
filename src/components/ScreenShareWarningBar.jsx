@@ -15,9 +15,9 @@ export default function ScreenShareWarningBar({ active, onStopSharing }) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 shadow-2xl whitespace-nowrap max-w-[92vw]"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-lg border border-[#cbd5e1] bg-[#ffffff] px-3.5 py-2 text-xs text-[#1f2937] shadow-2xl whitespace-nowrap max-w-[92vw]"
     >
-      <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+      <span className="inline-flex items-center gap-1.5 font-medium text-[#1f2937]">
         <span className="inline-flex items-center gap-0.5 text-slate-400 font-bold tracking-tighter" aria-hidden="true">
           <span>|</span>
           <span>|</span>

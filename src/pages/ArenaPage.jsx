@@ -419,6 +419,15 @@ export default function ArenaPage() {
     }
   };
 
+  const toggleFullscreenEditor = async () => {
+    if (isFullscreenEditor) {
+      setIsFullscreenEditor(false);
+      return;
+    }
+    if (!document.fullscreenElement) await requestArenaFullscreen();
+    setIsFullscreenEditor(true);
+  };
+
   const handleRunCustom = async () => {
     if (!currentProblem) return;
     setRunning(true);
@@ -561,7 +570,7 @@ export default function ArenaPage() {
   return (
     <div ref={arenaRootRef} className="arena-dark h-screen flex flex-col bg-[#0b1120] text-[#e3ebf6] overflow-hidden">
       {/* Top Arena Header (matches Screenshots 11-13 + CIE 3 A to K Section left top corner + 02:00:00 descending timer) */}
-      <header className="h-arenaheader relative shrink-0 bg-[#0b1120] border-b border-[#26364b] px-3 sm:px-4 flex items-center justify-between gap-3">
+      <header aria-hidden={isFullscreenEditor || undefined} inert={isFullscreenEditor ? '' : undefined} className="h-arenaheader relative shrink-0 bg-[#0b1120] border-b border-[#26364b] px-3 sm:px-4 flex items-center justify-between gap-3">
         {/* Left top corner: CIE 3 A to K Section + problem tabs */}
         <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
@@ -652,7 +661,7 @@ export default function ArenaPage() {
       </header>
 
       {/* Mobile problem selector */}
-      <div className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#121d2e] border-b border-[#26364b]">
+      <div aria-hidden={isFullscreenEditor || undefined} inert={isFullscreenEditor ? '' : undefined} className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#121d2e] border-b border-[#26364b]">
         {problems.map((p) => (
           <button
             key={p.code}
@@ -985,7 +994,7 @@ export default function ArenaPage() {
             {editorSettingsOpen && <div className="absolute right-7 top-8 z-30 w-48 rounded-md border border-[#26364b] bg-[#121d2e] p-3 shadow-lg text-xs text-[#e3ebf6]"><label htmlFor="editor-font-size" className="block mb-2">Font size: {editorFontSize}px</label><input id="editor-font-size" type="range" min="11" max="22" value={editorFontSize} onChange={(event) => setEditorFontSize(Number(event.target.value))} className="w-full" /></div>}
             <button
               type="button"
-              onClick={() => setIsFullscreenEditor((v) => !v)}
+              onClick={toggleFullscreenEditor}
               className="p-1 rounded hover:bg-[#172337] hover:text-white"
               title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Expand editor to full screen'}
               aria-label={isFullscreenEditor ? 'Exit fullscreen editor' : 'Expand editor to full screen'}
@@ -1224,7 +1233,7 @@ export default function ArenaPage() {
         </section>
       </div>
 
-      {integrityScore !== null && <div className={`fixed bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-full border bg-[#0a101c] px-2.5 py-1 text-[11px] font-semibold shadow-lg ${integrityScore < 60 ? 'border-red-600/70 text-red-400' : 'border-emerald-600/70 text-emerald-400'}`} aria-label={`Contest integrity: ${integrityScore} percent`}><Shield size={13} /><span>{integrityScore}%</span><Camera size={12} className="text-slate-400" /><AlertTriangle size={12} className="text-slate-400" /><Fingerprint size={12} className="text-slate-400" /></div>}
+      {integrityScore !== null && !isFullscreenEditor && <div className={`fixed bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-full border bg-[#0a101c] px-2.5 py-1 text-[11px] font-semibold shadow-lg ${integrityScore < 60 ? 'border-red-600/70 text-red-400' : 'border-emerald-600/70 text-emerald-400'}`} aria-label={`Contest integrity: ${integrityScore} percent`}><Shield size={13} /><span>{integrityScore}%</span><Camera size={12} className="text-slate-400" /><AlertTriangle size={12} className="text-slate-400" /><Fingerprint size={12} className="text-slate-400" /></div>}
 
       {/* History Modal */}
       {historyOpen && (
@@ -1449,7 +1458,7 @@ export default function ArenaPage() {
 
       {/* Screen sharing bottom warning bar when fullscreen is active */}
       <ScreenShareWarningBar
-        active={!finishedBanner && isBrowserFullscreen}
+        active={!finishedBanner && isBrowserFullscreen && !isFullscreenEditor}
         onStopSharing={() => {
           if (document.fullscreenElement) {
             document.exitFullscreen?.().catch(() => {});
