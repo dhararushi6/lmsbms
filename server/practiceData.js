@@ -26,16 +26,6 @@ export const EXTRA_CIE3_PROBLEMS = [
     format: {
       walkthrough:
         'candidates : 2  3  6  7    target = 7\n\n2 -> 2 -> 3  (sum = 7)  ->  2 2 3\n7            (sum = 7)  ->  7',
-      vizTitle: 'Backtracking choices, step by step',
-      vizRowLabel: 'path',
-      vizCells: [
-        { top: 'step 1', value: '2', sub: 'rem=5' },
-        { top: 'step 2', value: '2, 2', sub: 'rem=3' },
-        { top: 'step 3', value: '2, 2, 3', sub: 'rem=0 ✓', active: true },
-        { top: 'branch', value: '7', sub: 'rem=0 ✓', active: true },
-      ],
-      vizCaption:
-        'Each branch either reuses the current candidate (moving left-to-right to avoid duplicates) or backtracks when the remaining sum reaches 0 or drops below the next candidate.',
       descriptionNote:
         'Because candidates are sorted and each recursive call only considers indices >= start, duplicate permutations like [3, 2, 2] are never generated. Only [2, 2, 3] and [7] reach sum = 7.',
       task:
@@ -135,16 +125,6 @@ int main() {
     format: {
       walkthrough:
         'pairs : n = 2 (total length = 4)\n\nopen, open, close, close  ->  (())\nopen, close, open, close  ->  ()()',
-      vizTitle: 'Bracket balance, step by step',
-      vizRowLabel: 'str',
-      vizCells: [
-        { top: '0', value: '(', sub: 'o=1 c=0' },
-        { top: '1', value: '((', sub: 'o=2 c=0' },
-        { top: '2', value: '(()', sub: 'o=2 c=1' },
-        { top: '3', value: '(())', sub: 'valid ✓', active: true },
-      ],
-      vizCaption:
-        'Add "(" whenever open < n, and add ")" whenever close < open. Exploring "(" before ")" naturally outputs all strings in lexicographical order.',
       descriptionNote:
         'At every prefix, the number of closing brackets never exceeds the number of opening brackets. When both counts reach n, the string is complete and valid.',
       task:
@@ -238,17 +218,6 @@ int main() {
     format: {
       walkthrough:
         'coins : 1  2  5    amount = 11\n\n5 + 5 + 1 = 11  ->  3 coins (minimum)\nNo smaller set of coins sums to 11.',
-      vizTitle: 'DP table, amount by amount',
-      vizRowLabel: 'dp',
-      vizCells: [
-        { top: '0', value: '0', sub: 'base' },
-        { top: '1..2', value: '1', sub: '1 or 2' },
-        { top: '5', value: '1', sub: '5' },
-        { top: '10', value: '2', sub: '5+5' },
-        { top: '11', value: '3', sub: '5+5+1 ✓', active: true },
-      ],
-      vizCaption:
-        'Each cell dp[a] stores the minimum coins needed to form amount a by checking 1 + dp[a - coin] across all coins <= a.',
       descriptionNote:
         'A greedy choice alone can fail on general coin sets (for example, coins [1, 3, 4] and amount 6 uses 3+3 = 2 coins instead of 4+1+1 = 3 coins), which is why bottom-up DP checks every coin transition.',
       task:
@@ -348,16 +317,6 @@ int main() {
     format: {
       walkthrough:
         'W = 50\nItem 1: weight 10, value 60\nItem 2: weight 20, value 100\nItem 3: weight 30, value 120\n\nPick Item 2 + Item 3  ->  weight 50 <= 50, total value = 220',
-      vizTitle: 'Knapsack capacity, item by item',
-      vizRowLabel: 'cap',
-      vizCells: [
-        { top: 'W=10', value: '60', sub: 'item 1' },
-        { top: 'W=20', value: '100', sub: 'item 2' },
-        { top: 'W=30', value: '160', sub: '1+2' },
-        { top: 'W=50', value: '220', sub: '2+3 ✓', active: true },
-      ],
-      vizCaption:
-        'Iterating capacity cap from W down to weight[i] ensures each item is used at most once while tracking the best total value for every capacity.',
       descriptionNote:
         'Taking Item 1 + Item 2 only yields value 160 for weight 30, leaving 20 capacity unused. Taking Item 2 + Item 3 uses the full capacity 50 and achieves the maximum value 220.',
       task:

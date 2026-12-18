@@ -778,48 +778,13 @@ export default function ArenaPage() {
                   ))}
               </div>
 
-              {/* Sample Visualization + Step-by-Step Diagram (matching reference UI) */}
+              {/* Sample Visualization */}
               {currentProblem.format?.walkthrough && (
                 <div className="space-y-3">
                   <h2 className="text-sm font-bold text-white">Sample Visualization</h2>
                   <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#1e293b] bg-[#0d1526] p-3.5 font-mono text-xs leading-relaxed text-[#e2e8f0]">
                     {currentProblem.format.walkthrough}
                   </pre>
-
-                  {currentProblem.format?.vizCells?.length > 0 && (
-                    <div className="rounded-lg border border-[#1e293b] bg-[#0d1526] p-3.5 space-y-2.5">
-                      <div className="text-xs font-semibold text-white">{currentProblem.format.vizTitle}</div>
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {currentProblem.format.vizRowLabel && (
-                          <span className="font-mono text-xs font-bold text-white pr-1">
-                            {currentProblem.format.vizRowLabel}
-                          </span>
-                        )}
-                        {currentProblem.format.vizCells.map((cell, cIdx) => (
-                          <div key={cIdx} className="flex flex-col items-center">
-                            <span className="text-[10px] font-mono text-[#64748b] mb-1">{cell.top}</span>
-                            <div
-                              className={`min-w-[54px] px-2.5 py-1.5 rounded border text-center font-mono text-xs font-semibold ${
-                                cell.active
-                                  ? 'border-[#22a8e8]/70 bg-[#10263b] text-white'
-                                  : 'border-[#26364b] bg-[#121d2e] text-[#e2e8f0]'
-                              }`}
-                            >
-                              {cell.value}
-                            </div>
-                            <span className="mt-1 text-[10px] font-mono text-[#38bdf8]">
-                              ▲ {cell.sub}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      {currentProblem.format.vizCaption && (
-                        <p className="text-[11px] leading-relaxed text-[#94a3b8] pt-1 border-t border-[#1e293b]">
-                          {currentProblem.format.vizCaption}
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
 
