@@ -12,6 +12,7 @@ import ContestDetailPage from './pages/ContestDetailPage';
 import PreContestQuizPage from './pages/PreContestQuizPage';
 import ArenaPage from './pages/ArenaPage';
 import QuizzesPage from './pages/QuizzesPage';
+import MySubmissionsPage from './pages/MySubmissionsPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -78,6 +79,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <QuizzesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-submissions"
+            element={
+              <ProtectedRoute>
+                <MySubmissionsPage />
               </ProtectedRoute>
             }
           />

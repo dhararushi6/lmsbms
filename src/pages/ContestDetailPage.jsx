@@ -28,6 +28,7 @@ import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { requestArenaFullscreen } from '../utils/fullscreen';
 import { rankContestEntries } from '../utils/contestRank';
+import { clearSavedSubmissions } from '../utils/submissionCache';
 
 export default function ContestDetailPage() {
   const { contestId } = useParams();
@@ -120,6 +121,7 @@ export default function ContestDetailPage() {
     setResetting(true);
     try {
       await apiFetch(`/api/contests/${contestId}/reset`, { method: 'POST' });
+      clearSavedSubmissions(user, contestId);
       Object.keys(localStorage)
         .filter((k) => k.startsWith(`arena_code_v4_${contestId}_`))
         .forEach((k) => localStorage.removeItem(k));
@@ -498,11 +500,7 @@ export default function ContestDetailPage() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveTab('submissions');
-                      setSearchParams({ tab: 'submissions' });
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
+                    onClick={() => navigate(`/my-submissions?contestId=${encodeURIComponent(contestId)}`)}
                     className={`flex w-full items-center gap-3 rounded-btn border border-[#1a2236] bg-[#0b111e] px-3 text-left text-[13px] font-semibold text-white hover:border-border-hover transition-colors ${finished ? 'py-1' : 'py-2'}`}
                   >
                     <FileText size={16} className="text-slate-300 shrink-0" />

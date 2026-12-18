@@ -1034,6 +1034,36 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
   res.json({ submission, testResults, simulated: true, pointsAwarded: !priorAccepted ? problem.points : 0 });
 });
 
+app.get('/api/submissions', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT s.id, s.contest_id, s.language, s.source_code, s.verdict, s.passed_tests, s.total_tests,
+              s.runtime_ms, s.output_text, s.submitted_at,
+              p.code AS problem_code, p.title AS problem_title, c.title AS contest_title
+       FROM submissions s
+       JOIN problems p ON p.id = s.problem_id
+       JOIN contests c ON c.id = s.contest_id
+       WHERE s.user_id = ?
+       ORDER BY s.id DESC`
+    )
+    .all(req.user.id);
+  res.json({ submissions: rows });
+});
+
+app.get('/api/submissions/:submissionId', authMiddleware, (req, res) => {
+  const submission = db
+    .prepare(
+      `SELECT s.*, p.code AS problem_code, p.title AS problem_title, c.title AS contest_title
+       FROM submissions s
+       JOIN problems p ON p.id = s.problem_id
+       JOIN contests c ON c.id = s.contest_id
+       WHERE s.id = ? AND s.user_id = ?`
+    )
+    .get(req.params.submissionId, req.user.id);
+  if (!submission) return res.status(404).json({ error: 'Submission not found.' });
+  res.json({ submission });
+});
+
 app.get('/api/contests/:contestId/submissions', authMiddleware, (req, res) => {
   const rows = db
     .prepare(

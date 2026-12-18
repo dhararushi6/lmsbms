@@ -54,7 +54,7 @@ const NAV_GROUPS = [
     items: [
       { label: 'Assigned Problems', to: '/contests/cie-3-a-to-k', icon: Puzzle },
       { label: 'Contests', to: '/contests', matchPath: '/contests', icon: Swords },
-      { label: 'My Submissions', to: '/contests/cie-3-a-to-k?tab=submissions', icon: History },
+      { label: 'My Submissions', to: '/my-submissions', icon: History },
       { label: 'Leaderboard', to: '/contests/cie-3-a-to-k?leaderboard=1', icon: Trophy },
       { label: 'Skill Analytics', to: '/dashboard#analytics', icon: TrendingUp },
       { label: 'Coding Analytics', to: '/dashboard#coding', icon: BarChart2 },
