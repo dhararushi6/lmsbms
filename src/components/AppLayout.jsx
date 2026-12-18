@@ -3,8 +3,8 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import Footer from './Footer';
 
-export default function AppLayout({ children }) {
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+export default function AppLayout({ children, initialSidebarExpanded = false }) {
+  const [sidebarExpanded, setSidebarExpanded] = useState(initialSidebarExpanded);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (

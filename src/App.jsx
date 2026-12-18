@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
@@ -10,6 +11,7 @@ import ContestsPage from './pages/ContestsPage';
 import ContestDetailPage from './pages/ContestDetailPage';
 import PreContestQuizPage from './pages/PreContestQuizPage';
 import ArenaPage from './pages/ArenaPage';
+import QuizzesPage from './pages/QuizzesPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -24,10 +26,20 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function ExitFullscreenOutsideArena() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const isAttempt = /^\/contests\/[^/]+\/(quiz|arena)(\/|$)/.test(pathname);
+    if (!isAttempt && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <ExitFullscreenOutsideArena />
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/bms-lms" element={<LandingPage />} />
@@ -58,6 +70,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <CourseDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/quizzes"
+            element={
+              <ProtectedRoute>
+                <QuizzesPage />
               </ProtectedRoute>
             }
           />

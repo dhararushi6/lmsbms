@@ -2,25 +2,37 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Award,
+  BookOpen,
+  Brain,
+  Code2,
+  FileText,
+  Repeat2,
+  Users,
+  UserPlus,
   BarChart2,
   Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Clock,
-  ClipboardCheck,
   Lock,
   Play,
+  RotateCcw,
   ShieldCheck,
   Trophy,
   X,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
 import { apiFetch } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { requestArenaFullscreen } from '../utils/fullscreen';
 
 export default function ContestDetailPage() {
   const { contestId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'problems');
@@ -34,33 +46,43 @@ export default function ContestDetailPage() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardOpen, setLeaderboardOpen] = useState(searchParams.get('leaderboard') === '1');
   const [showActivity, setShowActivity] = useState(false);
+  const [quickLink, setQuickLink] = useState(null);
+  const [resetting, setResetting] = useState(false);
+  const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
+  const [clockNow, setClockNow] = useState(Date.now());
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (searchParams.get('tab')) setActiveTab(searchParams.get('tab'));
     if (searchParams.get('leaderboard') === '1') setLeaderboardOpen(true);
   }, [searchParams]);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    Promise.all([
+  const fetchContestDetails = async () => {
+    const [detail, subRes, lbRes] = await Promise.all([
       apiFetch(`/api/contests/${contestId}`),
       apiFetch(`/api/contests/${contestId}/submissions`),
       apiFetch(`/api/contests/${contestId}/leaderboard`),
-    ])
-      .then(([detail, subRes, lbRes]) => {
-        if (!active) return;
-        setContest(detail.contest);
-        setRegistration(detail.registration);
-        setProblems(detail.problems);
-        setQuizAttempt(detail.quizAttempt || null);
-        setQuizCount(detail.quizQuestionCount || 20);
-        setScoreSummary(detail.scoreSummary || null);
-        setSubmissions(subRes.submissions);
-        setLeaderboard(lbRes.leaderboard);
-      })
+    ]);
+    setContest(detail.contest);
+    setRegistration(detail.registration);
+    setProblems(detail.problems);
+    setQuizAttempt(detail.quizAttempt || null);
+    setQuizCount(detail.quizQuestionCount || 0);
+    setScoreSummary(detail.scoreSummary || null);
+    setSubmissions(subRes.submissions);
+    setLeaderboard(lbRes.leaderboard);
+  };
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchContestDetails()
       .catch((err) => {
         if (active) setError(err.message);
       })
@@ -73,8 +95,19 @@ export default function ContestDetailPage() {
   }, [contestId]);
 
   const quizLocked = Boolean(contest?.requires_quiz) && !quizAttempt;
+  const finished = Boolean(registration?.finished_at);
+  const referenceContest = ['cie-2-a-to-k', 'cie-3-a-to-k', 'cie-3-c-section'].includes(contestId);
+  const registrationOpens = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 11:15 am' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
+  const registrationCloses = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 01:15 pm' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
+  const formatIst = (value) => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : 'Not provided';
+  const durationMinutes = Math.round((contest?.duration_seconds || 0) / 60);
+  const durationText = durationMinutes % 60 === 0 ? `${durationMinutes / 60} ${durationMinutes === 60 ? 'hour' : 'hours'}` : `${durationMinutes} minutes`;
+  const rankIndex = leaderboard.findIndex((entry) => entry.user_id === user?.id);
+  const remainingMinutes = contest?.ends_at ? Math.max(0, Math.ceil((new Date(contest.ends_at).getTime() - clockNow) / 60000)) : null;
+  const remainingLabel = remainingMinutes > 0 ? `${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}m remaining` : null;
 
-  const enterArena = (problemCode = 'A') => {
+  const enterArena = async (problemCode = 'A') => {
+    await requestArenaFullscreen();
     if (quizLocked) {
       navigate(`/contests/${contestId}/quiz`);
       return;
@@ -82,8 +115,28 @@ export default function ContestDetailPage() {
     navigate(`/contests/${contestId}/arena/${problemCode}`);
   };
 
+  const handleResetDemo = async () => {
+    if (resetting) return;
+    const confirmed = window.confirm('Reset your attempt? (demo only — deletes your submissions for this contest)');
+    if (!confirmed) return;
+    setResetting(true);
+    try {
+      await apiFetch(`/api/contests/${contestId}/reset`, { method: 'POST' });
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(`arena_code_v4_${contestId}_`))
+        .forEach((k) => localStorage.removeItem(k));
+      await fetchContestDetails();
+      setToast('Attempt reset');
+      setTimeout(() => setToast(''), 3000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
-    <AppLayout>
+    <AppLayout initialSidebarExpanded={referenceContest}>
       {loading ? (
         <div className="h-96 rounded-card bg-surface animate-pulse" />
       ) : error || !contest ? (
@@ -104,33 +157,46 @@ export default function ContestDetailPage() {
               </Link>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                  <h1 className="text-xl sm:text-3xl font-bold text-white tracking-tight">
                     {contest.title}
                   </h1>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                       contest.status === 'live'
-                        ? 'bg-accent-green/20 text-accent-green border border-accent-green/40'
+                        ? 'bg-[#159447] text-white border border-[#159447]'
                         : 'bg-elevated text-text-secondary border border-border-subtle'
                     }`}
                   >
                     {contest.status === 'live' ? 'Live Now' : contest.status}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-text-muted uppercase tracking-wide">
+                <p className="mt-1 text-xs sm:text-sm text-text-secondary">
                   COMPETITIVE · {contest.scoring_type} scoring · {contest.category}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              {quizCount > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await requestArenaFullscreen();
+                    navigate(`/contests/${contestId}/quiz`);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-btn bg-surface border border-border-subtle hover:border-border-hover text-white text-xs sm:text-sm font-medium transition-colors"
+                >
+                  <ClipboardList size={14} />
+                  <span>{quizAttempt ? `Quiz (${quizAttempt.score}/${quizAttempt.total_questions})` : 'Contest Quiz'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => enterArena('A')}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 text-xs sm:text-sm font-semibold transition-colors"
               >
                 {quizLocked ? <Lock size={14} /> : <Play size={14} />}
-                <span>{quizLocked ? `Take ${quizCount}-MCQ Quiz to Unlock` : 'Enter Arena'}</span>
+                <span>Enter Arena</span>
               </button>
               <button
                 type="button"
@@ -144,7 +210,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Live Status Banner */}
-          <div className="rounded-card bg-[#0A2218] border border-[#166534] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          {!finished && <div className="rounded-card bg-[#0A2218] border border-[#166534] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
             <div className="flex items-center gap-2.5 text-accent-green font-semibold">
               <span className="w-2 h-2 rounded-full bg-accent-green animate-pulse" />
               <span>
@@ -153,18 +219,21 @@ export default function ContestDetailPage() {
                   : `Contest ${contest.status.toUpperCase()} — Practice mode enabled`}
               </span>
             </div>
+            {remainingLabel && <div className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary"><Clock size={14} />{remainingLabel}</div>}
           </div>
 
+          }
+
           {/* Main 2-column grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className={`grid grid-cols-1 gap-6 items-start ${finished ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]'}`}>
             {/* Left Column: Tabs + Problems */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-btn bg-surface border border-border-subtle">
                 {[
                   { key: 'overview', label: 'Overview' },
                   { key: 'problems', label: `Problems (${problems.length})` },
                   { key: 'announcements', label: 'Announcements (0)' },
-                  { key: 'submissions', label: `Submissions (${submissions.length})` },
+                  ...(!referenceContest ? [{ key: 'submissions', label: `Submissions (${submissions.length})` }] : []),
                 ].map((t) => (
                   <button
                     key={t.key}
@@ -186,45 +255,6 @@ export default function ContestDetailPage() {
 
               {activeTab === 'problems' && (
                 <div className="space-y-3">
-                  {contest.requires_quiz === 1 && (
-                    <div
-                      className={`rounded-card border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        quizLocked
-                          ? 'bg-[#2A1A0B]/70 border-accent-amber/40'
-                          : 'bg-[#0A2218] border-[#166534]'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <ClipboardCheck
-                          size={18}
-                          className={quizLocked ? 'text-accent-amber shrink-0 mt-0.5' : 'text-accent-green shrink-0 mt-0.5'}
-                        />
-                        <div>
-                          <div className="text-sm font-semibold text-white">
-                            {quizLocked
-                              ? `CIE 3 Qualifier Required (${quizCount} MCQs)`
-                              : 'CIE 3 Qualifier Completed'}
-                          </div>
-                          <p className="text-xs text-text-secondary mt-0.5">
-                            {quizLocked
-                              ? 'Complete the 20-question MCQ quiz on Arrays, Stacks, Greedy & Math before entering the CIE 3 Arena.'
-                              : 'You have completed the 20-question MCQ qualifier. Arena and problem solving are unlocked.'}
-                          </p>
-                        </div>
-                      </div>
-                      <Link
-                        to={`/contests/${contestId}/quiz`}
-                        className={`px-3.5 py-1.5 rounded-btn text-xs font-bold shrink-0 text-center ${
-                          quizLocked
-                            ? 'bg-accent-amber text-slate-950 hover:brightness-110'
-                            : 'bg-surface border border-border-subtle text-white hover:border-border-hover'
-                        }`}
-                      >
-                        {quizLocked ? 'Start 20-MCQ Quiz →' : 'Review Quiz'}
-                      </Link>
-                    </div>
-                  )}
-
                   {problems.map((problem) => (
                     <div
                       key={problem.id}
@@ -237,14 +267,14 @@ export default function ContestDetailPage() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <h3 className="text-sm sm:text-base font-semibold text-white truncate">
-                              {problem.title}
+                              {problem.title.replace(/^\d+\.\s*/, '')}
                             </h3>
                             {problem.solved && (
                               <CheckCircle2 size={15} className="text-accent-green shrink-0" />
                             )}
                           </div>
                           <div className="text-[11px] uppercase tracking-wider text-text-muted mt-0.5">
-                            {problem.topic}
+                            {/stack|queue|tree|linked|heap/i.test(problem.topic) ? 'DATA STRUCTURE' : 'ALGORITHMIC'}
                           </div>
                         </div>
                       </div>
@@ -276,12 +306,21 @@ export default function ContestDetailPage() {
               )}
 
               {activeTab === 'overview' && (
-                <div className="rounded-card bg-surface border border-border-subtle p-5 space-y-3">
-                  <h2 className="text-base font-semibold text-white">Contest Overview</h2>
-                  <p className="text-sm text-text-secondary leading-relaxed">{contest.overview_text}</p>
-                  <div className="pt-2 text-xs text-text-muted">
-                    Scoring: {contest.scoring_type} · Duration: 2 hours · Proctoring:{' '}
-                    {contest.is_proctored ? 'Enabled' : 'Disabled'}
+                <div className="space-y-4">
+                  <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
+                    <h2 className="text-base font-semibold text-white">Description</h2>
+                    <p className="text-sm text-text-secondary leading-relaxed">{contest.overview_text || contest.title}</p>
+                  </div>
+                  <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
+                    <h2 className="text-base font-semibold text-white">Rules &amp; Settings</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-text-secondary">
+                      <span className="inline-flex items-center gap-2"><Clock size={15} /> Duration: {durationText}</span>
+                      <span className="inline-flex items-center gap-2"><Trophy size={15} /> Scoring: {contest.scoring_type}</span>
+                      <span className="inline-flex items-center gap-2"><Code2 size={15} /> Submission limit: not configured</span>
+                      <span className="inline-flex items-center gap-2"><Users size={15} /> Capacity: {contest.participant_count} (unlimited)</span>
+                    </div>
+                    {Boolean(contest.is_proctored) && <div className="rounded-btn border border-accent-amber/40 bg-accent-amber/5 px-3 py-3 text-xs text-accent-amber"><span className="inline-flex items-center gap-2 font-semibold"><ShieldCheck size={15} /> Proctored Contest (BASIC)</span><div className="mt-2 flex flex-wrap gap-2 text-[11px] text-white"><span className="rounded-full border border-border-subtle px-2 py-0.5">Paste activity logged</span><span className="rounded-full border border-border-subtle px-2 py-0.5">Tab switches logged</span><span className="rounded-full border border-border-subtle px-2 py-0.5">Fullscreen exits logged</span></div></div>}
+                    <p className="text-xs text-text-secondary">Available languages: Python, JavaScript, C++</p>
                   </div>
                 </div>
               )}
@@ -347,66 +386,39 @@ export default function ContestDetailPage() {
             </div>
 
             {/* Right Column: Your Status + Proctoring Integrity + Details */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="rounded-card bg-surface border border-border-subtle p-5 space-y-3">
-                <h2 className="text-sm font-semibold text-white">Your Status</h2>
-                <div className="py-2.5 px-3 rounded-btn bg-[#0A2218] border border-[#166534] text-center text-xs font-semibold text-accent-green">
-                  {registration?.finished_at
-                    ? 'Finished & Submitted'
-                    : quizLocked
-                    ? 'Registered · Quiz Required'
-                    : 'Registered · Ready'}
-                </div>
-
-                {scoreSummary && (registration?.finished_at || scoreSummary.totalSubmissions > 0) && (
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-center">
-                    <div className="p-2.5 rounded-btn bg-canvas border border-border-subtle">
-                      <div className="text-sm font-bold text-accent-green">
-                        {scoreSummary.codingScore} / {scoreSummary.maxCodingScore} pts
-                      </div>
-                      <div className="text-[11px] text-text-muted">Coding Score</div>
-                    </div>
-                    <div className="p-2.5 rounded-btn bg-canvas border border-border-subtle">
-                      <div className="text-sm font-bold text-white">
-                        {scoreSummary.solvedCount} / {scoreSummary.totalProblems}
-                      </div>
-                      <div className="text-[11px] text-text-muted">Solved</div>
-                    </div>
+            <div className="min-w-0 space-y-4">
+              <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
+                <h2 className="text-base font-semibold text-white">Your Status</h2>
+                {finished ? (
+                  <div className="rounded-btn bg-[#0A2218] border border-[#166534] px-4 py-4 text-center space-y-2">
+                    <div className="text-sm font-semibold text-accent-green">Registered</div>
+                    <div className="text-xs text-text-secondary">{rankIndex >= 0 ? `Rank #${rankIndex + 1} · ` : ''}Score: {scoreSummary?.codingScore ?? 0}</div>
+                    <div className="flex items-center justify-center gap-2 text-xs text-text-secondary"><CheckCircle2 size={14} className="text-accent-green shrink-0" />You finished this contest. You can return to the questions anytime.</div>
+                    <button type="button" onClick={() => enterArena('A')} className="mt-2 w-full rounded-btn bg-brand-blue px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-brand-blue-hover">Return to Arena</button>
                   </div>
+                ) : (
+                  <>
+                    <div className="py-4 px-3 rounded-btn bg-[#0A1A1D] border border-[#166534] text-center text-sm font-semibold text-accent-green">Registered</div>
+                    <button type="button" onClick={() => enterArena('A')} className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2"><Play size={14} /> Enter Arena</button>
+                  </>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => enterArena('A')}
-                  className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  {quizLocked ? <Lock size={14} /> : <Play size={14} />}
-                  <span>
-                    {quizLocked
-                      ? `Start ${quizCount}-MCQ Qualifier`
-                      : registration?.finished_at
-                      ? 'Re-enter Arena'
-                      : 'Enter Arena'}
-                  </span>
-                </button>
               </div>
 
-              <div className="rounded-card bg-surface border border-border-subtle p-5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <ShieldCheck size={16} className="text-accent-green shrink-0" />
-                    <span>My proctoring integrity</span>
+              <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-base font-semibold text-white">
+                      <ShieldCheck size={18} className="text-accent-green shrink-0" />
+                      <span>My proctoring integrity</span>
+                    </div>
+                    <p className="mt-1 text-sm text-text-secondary leading-relaxed">What our proctoring recorded about your session. This is visible only to you and the organisers.</p>
                   </div>
-                  <span className="text-base font-bold text-accent-green">
+                  <span className={`shrink-0 font-mono text-2xl font-bold leading-tight ${(registration?.integrity_score ?? 100) < 60 ? 'text-red-400' : 'text-accent-green'}`}>
                     {registration?.integrity_score ?? 100}%
                   </span>
                 </div>
 
-                <p className="text-xs text-text-secondary leading-relaxed">
-                  What our proctoring recorded about your session. This is visible only to you and the organisers.
-                </p>
-
-                <p className="text-xs font-medium text-text-primary">
+                <p className="text-sm font-medium text-text-secondary">
                   {(registration?.tab_switches || 0) +
                     (registration?.window_blurs || 0) +
                     (registration?.paste_attempts || 0) +
@@ -425,10 +437,10 @@ export default function ContestDetailPage() {
                   ].map((m) => (
                     <div
                       key={m.label}
-                      className="rounded-btn bg-canvas border border-border-subtle p-2 text-center"
+                      className="rounded-btn bg-canvas border border-border-subtle px-1 py-3 text-center"
                     >
-                      <div className="text-sm font-bold text-white">{m.val}</div>
-                      <div className="text-[10px] text-text-muted leading-tight mt-0.5">{m.label}</div>
+                      <div className="font-mono text-base font-bold text-white">{m.val}</div>
+                      <div className="text-[11px] text-text-muted leading-tight mt-1">{m.label}</div>
                     </div>
                   ))}
                 </div>
@@ -458,41 +470,78 @@ export default function ContestDetailPage() {
                 )}
               </div>
 
-              <div className="rounded-card bg-surface border border-border-subtle p-5 space-y-2.5 text-xs">
-                <h2 className="text-sm font-semibold text-white">Details</h2>
-                <div className="text-text-muted">All times in IST</div>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="inline-flex items-center gap-1.5 text-text-secondary">
-                    <Calendar size={13} /> Starts
-                  </span>
-                  <span className="text-white font-medium">
-                    {new Date(contest.starts_at).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: true,
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-text-secondary">
-                    <Clock size={13} /> Ends
-                  </span>
-                  <span className="text-white font-medium">
-                    {new Date(contest.ends_at).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: true,
-                    })}
-                  </span>
+              <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-3 text-sm">
+                <h2 className="text-base font-semibold text-white">Details</h2>
+                <p className="text-xs text-text-muted">All times in IST</p>
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-start justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Starts</span><span className="text-right font-semibold text-white">{formatIst(contest.starts_at)}</span></div>
+                  <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Calendar size={15} /> Ends</span><span className="text-right font-semibold text-white">{formatIst(contest.ends_at)}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><UserPlus size={15} /> Reg. Opens</span><span className="text-right text-text-primary text-xs font-semibold">{registrationOpens}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><UserPlus size={15} /> Reg. Closes</span><span className="text-right text-text-primary text-xs font-semibold">{registrationCloses}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Clock size={15} /> Duration</span><span className="font-semibold text-white">{durationText}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Trophy size={15} /> Problems</span><span className="font-semibold text-white">{problems.length}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-2 font-medium text-text-secondary"><Users size={15} /> Participants</span><span className="font-semibold text-white">{contest.participant_count}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="font-medium text-text-secondary">Access</span><span className="inline-flex items-center gap-1 rounded-full border border-border-subtle px-2 py-1 text-xs font-semibold text-white">{contest.access_type?.toLowerCase() === 'course' && <Lock size={12} />}{contest.access_type?.toLowerCase() === 'course' ? 'COURSE ONLY' : contest.access_type}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="font-medium text-text-secondary">Proctoring</span><span className="rounded-full border border-border-subtle px-2 py-1 text-xs font-semibold text-white">{contest.is_proctored ? 'BASIC' : 'Disabled'}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="font-medium text-text-secondary">Organizer</span><span className="font-semibold text-white">{referenceContest ? 'Admin' : 'Not provided'}</span></div>
                 </div>
               </div>
+              {referenceContest && (
+                <div className="rounded-card bg-surface border border-border-subtle p-5 space-y-2">
+                  <h2 className="text-base font-semibold text-white mb-3.5">Quick Links</h2>
+                  {[
+                    { label: 'Editorials', icon: BookOpen },
+                    { label: 'Certificates', icon: Award },
+                    { label: 'Virtual Participation', icon: Repeat2 },
+                    { label: 'Spaced Repetition', icon: Brain },
+                  ].map(({ label, icon: Icon }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => setQuickLink(label)}
+                      className="flex w-full items-center gap-3 rounded-btn border border-[#1a2236] bg-[#0b111e] px-3 py-2 text-left text-[13px] font-semibold text-white hover:border-border-hover transition-colors"
+                    >
+                      <Icon size={16} className="text-slate-300 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('submissions');
+                      setSearchParams({ tab: 'submissions' });
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="flex w-full items-center gap-3 rounded-btn border border-[#1a2236] bg-[#0b111e] px-3 py-2 text-left text-[13px] font-semibold text-white hover:border-border-hover transition-colors"
+                  >
+                    <FileText size={16} className="text-slate-300 shrink-0" />
+                    <span>All Submissions</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={handleResetDemo}
+                    className="mt-2 inline-flex items-center gap-2 pt-1.5 text-[13px] font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+                  >
+                    <RotateCcw size={14} className="shrink-0" />
+                    <span>{resetting ? 'Resetting...' : 'Reset demo attempt'}</span>
+                  </button>
+                </div>
+              )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {quickLink && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setQuickLink(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="quick-link-title" className="w-full max-w-md rounded-card border border-border-subtle bg-surface p-6 shadow-auth-card" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3"><h2 id="quick-link-title" className="text-lg font-semibold text-white">{quickLink}</h2><button type="button" aria-label="Close" onClick={() => setQuickLink(null)} className="p-1 text-text-secondary hover:text-white"><X size={18} /></button></div>
+            {quickLink === 'Editorials' && <p className="mt-4 text-sm text-text-secondary">No editorials have been added for this contest.</p>}
+            {quickLink === 'Certificates' && <p className="mt-4 text-sm text-text-secondary">No certificate is available for this contest.</p>}
+            {quickLink === 'Virtual Participation' && <p className="mt-4 text-sm text-text-secondary">Virtual participation is not available for this contest.</p>}
+            {quickLink === 'Spaced Repetition' && <div className="mt-4 space-y-2"><p className="text-sm text-text-secondary">Review the contest problems:</p>{problems.map((problem) => <div key={problem.id} className="rounded-btn border border-border-subtle bg-canvas px-3 py-2 text-sm text-white">{problem.code}. {problem.title}<span className="ml-2 text-xs text-text-muted">{problem.solved ? 'Solved' : 'Not solved'}</span></div>)}</div>}
+            <button type="button" onClick={() => setQuickLink(null)} className="mt-5 rounded-btn border border-border-subtle px-4 py-2 text-xs font-semibold text-white hover:border-border-hover">Close</button>
           </div>
         </div>
       )}
@@ -541,6 +590,11 @@ export default function ContestDetailPage() {
               </table>
             </div>
           </div>
+        </div>
+      )}
+      {toast && (
+        <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[#26364b] bg-[#0c1422] px-4 py-2 text-xs font-semibold text-white shadow-xl">
+          {toast}
         </div>
       )}
     </AppLayout>

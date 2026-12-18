@@ -4,26 +4,39 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Camera,
+  Fingerprint,
+  Shield,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Code2,
-  Flag,
   History,
   Maximize2,
   Minimize2,
   Play,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Trophy,
   Users,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   X,
   XCircle,
 } from 'lucide-react';
+import CodeMirror from '@uiw/react-codemirror';
+import { python } from '@codemirror/lang-python';
+import { javascript } from '@codemirror/lang-javascript';
+import { cpp } from '@codemirror/lang-cpp';
+import { oneDark } from '@codemirror/theme-one-dark';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { requestArenaFullscreen } from '../utils/fullscreen';
+import ScreenShareWarningBar from '../components/ScreenShareWarningBar';
 
 function formatCountdown(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
@@ -33,12 +46,56 @@ function formatCountdown(totalSeconds) {
   return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+function playWarningBeep() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [880, 660].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.18 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.18);
+      osc.stop(ctx.currentTime + idx * 0.18 + 0.17);
+    });
+  } catch {
+    // ignore audio restrictions
+  }
+}
+
+function renderInlineText(text) {
+  return String(text || '')
+    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    .map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={i} className="font-semibold text-white">{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code
+            key={i}
+            className="px-1.5 py-0.5 mx-0.5 rounded bg-[#121d2e] border border-[#26364b] font-mono text-[12px] text-[#e3ebf6]"
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return part;
+    });
+}
+
 export default function ArenaPage() {
   const { contestId, problemCode = 'A' } = useParams();
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
 
   const [contest, setContest] = useState(null);
+  const [integrityScore, setIntegrityScore] = useState(null);
   const [problems, setProblems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,9 +104,9 @@ export default function ArenaPage() {
   const [remainingSeconds, setRemainingSeconds] = useState(7200);
   const endTimeMsRef = useRef(Date.now() + 7200 * 1000);
   const [muted, setMuted] = useState(false);
-  const [bannerVisible, setBannerVisible] = useState(true);
-  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
+  const [networkOnline, setNetworkOnline] = useState(navigator.onLine);
   const arenaRootRef = useRef(null);
+  const finishingRef = useRef(false);
 
   // Editor & Console State
   const [language, setLanguage] = useState('Python');
@@ -59,13 +116,17 @@ export default function ArenaPage() {
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sampleResults, setSampleResults] = useState(null);
-  const [extraTests, setExtraTests] = useState([]);
-  const [addingTest, setAddingTest] = useState(false);
-  const [newTestInput, setNewTestInput] = useState('');
-  const [newTestExpected, setNewTestExpected] = useState('');
+  const [expandedTest, setExpandedTest] = useState(-1);
   const [outputPayload, setOutputPayload] = useState(null);
+  const [submissionResult, setSubmissionResult] = useState(null);
   const [isFullscreenEditor, setIsFullscreenEditor] = useState(false);
-  const [fontScale, setFontScale] = useState(100);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(Boolean(document.fullscreenElement));
+  const [leftTab, setLeftTab] = useState('description');
+  const [editorFontSize, setEditorFontSize] = useState(14);
+  const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
+  const [consoleHeight, setConsoleHeight] = useState(224);
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
+  const editorPaneRef = useRef(null);
 
   // Resizable split pane
   const [leftWidthPct, setLeftWidthPct] = useState(45);
@@ -81,6 +142,44 @@ export default function ArenaPage() {
   const [finishError, setFinishError] = useState('');
   const [finishedBanner, setFinishedBanner] = useState(false);
   const [finalScoreSummary, setFinalScoreSummary] = useState(null);
+  const [proctorWarning, setProctorWarning] = useState('');
+  const [fiveMinWarningOpen, setFiveMinWarningOpen] = useState(false);
+  const [timeUpModalOpen, setTimeUpModalOpen] = useState(false);
+  const fiveMinWarnedRef = useRef(false);
+  const timeUpWarnedRef = useRef(false);
+  const mutedRef = useRef(false);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    if (!proctorWarning) return;
+    const t = setTimeout(() => setProctorWarning(''), 4500);
+    return () => clearTimeout(t);
+  }, [proctorWarning]);
+
+  const recordProctorEvent = (eventType, label) => {
+    apiFetch(`/api/contests/${contestId}/proctoring`, {
+      method: 'POST',
+      body: JSON.stringify({ eventType }),
+    })
+      .then((data) => {
+        const score = data.registration?.integrity_score ?? null;
+        if (score !== null) setIntegrityScore(score);
+        setProctorWarning(`${label} recorded${score !== null ? ` — Integrity: ${score}%` : ''}`);
+      })
+      .catch(() => {
+        setProctorWarning(`${label} detected and logged.`);
+      });
+  };
+
+  useEffect(() => {
+    const update = () => setNetworkOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
 
   const currentProblem = useMemo(
     () => problems.find((p) => p.code === problemCode) || problems[0] || null,
@@ -95,20 +194,25 @@ export default function ArenaPage() {
       apiFetch(`/api/contests/${contestId}`),
       apiFetch(`/api/contests/${contestId}/arena/start`, {
         method: 'POST',
-        body: JSON.stringify({ resumeFresh: true }),
+        body: JSON.stringify({}),
       }),
     ])
       .then(([detail, timerRes]) => {
         if (!active) return;
         setContest(detail.contest);
+        setIntegrityScore(detail.registration?.integrity_score ?? null);
         setProblems(detail.problems);
-        const rem = timerRes.remainingSeconds > 0 ? timerRes.remainingSeconds : 7200;
+        const rem = Number.isFinite(timerRes.remainingSeconds) ? timerRes.remainingSeconds : (detail.contest.duration_seconds || 7200);
         endTimeMsRef.current = Date.now() + rem * 1000;
         setRemainingSeconds(rem);
         setFinishedBanner(false);
       })
       .catch((err) => {
         if (!active) return;
+        if (err.status === 409) {
+          navigate(`/contests/${contestId}?tab=overview`, { replace: true });
+          return;
+        }
         if (err.status === 403) {
           navigate(`/contests/${contestId}/quiz`, { replace: true });
           return;
@@ -124,90 +228,85 @@ export default function ArenaPage() {
     };
   }, [contestId]);
 
-  // Descending 1-second timer tick using wall-clock deadline
+  // Descending 1-second timer tick using wall-clock deadline + 5-min & time-up warnings
   useEffect(() => {
     if (loading || finishedBanner) return;
+    fiveMinWarnedRef.current = false;
+    timeUpWarnedRef.current = false;
     const tick = () => {
       const next = Math.max(0, Math.floor((endTimeMsRef.current - Date.now()) / 1000));
       setRemainingSeconds(next);
+      if (next > 0 && next <= 300 && !fiveMinWarnedRef.current) {
+        fiveMinWarnedRef.current = true;
+        setFiveMinWarningOpen(true);
+        if (!mutedRef.current) playWarningBeep();
+      }
+      if (next === 0 && !timeUpWarnedRef.current) {
+        timeUpWarnedRef.current = true;
+        setFiveMinWarningOpen(false);
+        setTimeUpModalOpen(true);
+        if (!mutedRef.current) playWarningBeep();
+      }
     };
     tick();
     const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
-  }, [loading, finishedBanner]);
+  }, [loading, finishedBanner, contestId]);
 
   // Sync browser fullscreen state & log proctoring exits
   useEffect(() => {
     const onFsChange = () => {
       const active = Boolean(document.fullscreenElement);
       setIsBrowserFullscreen(active);
-      if (!active && !finishedBanner) {
+      if (!active && !finishedBanner && !finishingRef.current) {
         setIsFullscreenEditor(false);
-        apiFetch(`/api/contests/${contestId}/proctoring`, {
-          method: 'POST',
-          body: JSON.stringify({ eventType: 'fullscreen_exit' }),
-        }).catch(() => {});
+        recordProctorEvent('fullscreen_exit', 'Fullscreen exit');
       }
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, [contestId, finishedBanner]);
 
-  const toggleFullscreen = async (expandEditorAlso = false) => {
-    try {
-      if (!document.fullscreenElement) {
-        const target = arenaRootRef.current || document.documentElement;
-        if (target.requestFullscreen) {
-          await target.requestFullscreen();
-        }
-        if (expandEditorAlso) setIsFullscreenEditor(true);
-      } else {
-        if (document.exitFullscreen) {
-          await document.exitFullscreen();
-        }
-        if (expandEditorAlso) setIsFullscreenEditor(false);
-      }
-    } catch {
-      // Fallback to expanding editor pane if browser denies fullscreen API
-      setIsFullscreenEditor((f) => !f);
-    }
-  };
-
   // Load saved draft or starter code when problem/language changes
   useEffect(() => {
     if (!currentProblem) return;
-    const draftKey = `arena_code_v3_${contestId}_${currentProblem.code}_${language}`;
+    const draftKey = `arena_code_v4_${contestId}_${currentProblem.code}_${language}`;
     const saved = localStorage.getItem(draftKey);
     const starter = currentProblem.starterCode?.[language] || '';
     setCode(saved !== null ? saved : starter);
     setSampleResults(null);
-    setExtraTests([]);
-    setAddingTest(false);
     setOutputPayload(null);
-    setCustomInput(currentProblem.sampleTests?.[0]?.input || '');
-  }, [contestId, currentProblem, language]);
+    setSubmissionResult(null);
+    setLeftTab('description');
+    setCustomInput('');
+  }, [contestId, currentProblem?.id, language]);
 
   // Persist code draft
   const handleCodeChange = (nextCode) => {
     setCode(nextCode);
     if (currentProblem) {
-      localStorage.setItem(`arena_code_v3_${contestId}_${currentProblem.code}_${language}`, nextCode);
+      localStorage.setItem(`arena_code_v4_${contestId}_${currentProblem.code}_${language}`, nextCode);
     }
   };
 
-  // Proctoring listeners (tab switch & paste)
+  // Proctoring listeners (tab switch & window blur)
   useEffect(() => {
+    if (loading || finishedBanner) return;
     const onVisibility = () => {
       if (document.hidden) {
-        apiFetch(`/api/contests/${contestId}/proctoring`, {
-          method: 'POST',
-          body: JSON.stringify({ eventType: 'tab_switch' }),
-        }).catch(() => {});
+        recordProctorEvent('tab_switch', 'Tab switch');
       }
     };
+    const onBlur = () => {
+      recordProctorEvent('window_blur', 'Window focus lost');
+    };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [contestId]);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [contestId, loading, finishedBanner]);
 
   // Drag-resize split pane
   useEffect(() => {
@@ -238,48 +337,9 @@ export default function ArenaPage() {
           problemCode: currentProblem.code,
           language,
           code,
-          extraTests,
         }),
       });
       setSampleResults(res);
-    } catch (err) {
-      setOutputPayload({ title: 'Run Error', text: err.message, ok: false });
-      setConsoleTab('output');
-    } finally {
-      setRunning(false);
-    }
-  };
-
-  const handleRunSingleTest = async (testIdx) => {
-    if (!currentProblem) return;
-    setRunning(true);
-    setConsoleTab('sample');
-    try {
-      const res = await apiFetch(`/api/contests/${contestId}/run`, {
-        method: 'POST',
-        body: JSON.stringify({
-          problemCode: currentProblem.code,
-          language,
-          code,
-          testIndex: testIdx,
-          extraTests,
-        }),
-      });
-      setSampleResults((prev) => {
-        if (!prev || prev.mode !== 'sample') return res;
-        const merged = [...prev.results];
-        const newItem = res.results[0];
-        const existingIdx = merged.findIndex((r) => r.index === newItem.index);
-        if (existingIdx >= 0) merged[existingIdx] = newItem;
-        else merged.push(newItem);
-        merged.sort((a, b) => a.index - b.index);
-        return {
-          mode: 'sample',
-          results: merged,
-          passedCount: merged.filter((r) => r.passed).length,
-          totalCount: merged.length,
-        };
-      });
     } catch (err) {
       setOutputPayload({ title: 'Run Error', text: err.message, ok: false });
       setConsoleTab('output');
@@ -302,10 +362,23 @@ export default function ArenaPage() {
           customInput,
         }),
       });
+      const r = res.result;
+      const isMatch = r.matched !== null && r.matched !== undefined ? Boolean(r.matched) : Boolean(r.ok);
       setOutputPayload({
-        title: res.result.ok ? `Custom Run (${res.result.runtimeMs}ms)` : 'Runtime Error',
-        text: res.result.stderr || res.result.stdout || '(no output)',
-        ok: res.result.ok,
+        isCustom: true,
+        title: !r.ok
+          ? 'Runtime Error'
+          : r.matched === true
+          ? `Output Matched (${r.runtimeMs}ms)`
+          : r.matched === false
+          ? `Output Mismatch (${r.runtimeMs}ms)`
+          : `Custom Run (${r.runtimeMs}ms)`,
+        text: r.stderr || r.stdout || '(no output)',
+        input: r.input ?? customInput,
+        expected: r.expected ?? null,
+        matched: r.matched ?? null,
+        runtimeMs: r.runtimeMs ?? 0,
+        ok: isMatch,
       });
     } catch (err) {
       setOutputPayload({ title: 'Run Error', text: err.message, ok: false });
@@ -329,9 +402,11 @@ export default function ArenaPage() {
         }),
       });
       const sub = res.submission;
-      setOutputPayload({
+      setLeftTab('result');
+      const resultPayload = {
         title: sub.verdict,
         ok: sub.verdict === 'Accepted',
+        simulated: Boolean(res.simulated),
         verdict: sub.verdict,
         passedTests: sub.passed_tests,
         totalTests: sub.total_tests,
@@ -339,7 +414,9 @@ export default function ArenaPage() {
         pointsAwarded: res.pointsAwarded,
         testResults: res.testResults || [],
         text: sub.output_text || '',
-      });
+      };
+      setOutputPayload(resultPayload);
+      setSubmissionResult(resultPayload);
       if (sub.verdict === 'Accepted') {
         setProblems((prev) =>
           prev.map((p) => (p.id === currentProblem.id ? { ...p, solved: true } : p))
@@ -369,13 +446,14 @@ export default function ArenaPage() {
     setFinishing(true);
     setFinishError('');
     try {
-      const res = await apiFetch(`/api/contests/${contestId}/arena/finish`, { method: 'POST' });
+      await apiFetch(`/api/contests/${contestId}/arena/finish`, { method: 'POST' });
       setFinishModalOpen(false);
       setFinishedBanner(true);
-      setFinalScoreSummary(res.scoreSummary);
+      finishingRef.current = true;
       if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        await document.exitFullscreen().catch(() => {});
       }
+      navigate(`/contests/${contestId}?tab=overview`, { replace: true });
     } catch (err) {
       setFinishError(err.message);
     } finally {
@@ -383,11 +461,10 @@ export default function ArenaPage() {
     }
   };
 
-  const lineCount = Math.max(14, code.split('\n').length);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white text-slate-900 flex items-center justify-center text-sm font-medium">
+      <div className="min-h-screen bg-[#0b1120] text-[#e3ebf6] flex items-center justify-center text-sm font-medium">
         Loading Arena workspace...
       </div>
     );
@@ -395,9 +472,9 @@ export default function ArenaPage() {
 
   if (error || !contest || !currentProblem) {
     return (
-      <div className="min-h-screen bg-white text-slate-900 flex flex-col items-center justify-center p-6 gap-3">
-        <p className="text-sm text-red-600">{error || 'Unable to load contest arena.'}</p>
-        <Link to="/contests" className="text-sm text-blue-600 underline">
+      <div className="min-h-screen bg-[#0b1120] text-[#e3ebf6] flex flex-col items-center justify-center p-6 gap-3">
+        <p className="text-sm text-red-400">{error || 'Unable to load contest arena.'}</p>
+        <Link to="/contests" className="text-sm text-[#22a8e8] underline">
           Back to Contests
         </Link>
       </div>
@@ -407,25 +484,25 @@ export default function ArenaPage() {
   const currentIdx = problems.findIndex((p) => p.code === currentProblem.code);
 
   return (
-    <div ref={arenaRootRef} className="h-screen flex flex-col bg-arena-bg text-slate-900 overflow-hidden">
+    <div ref={arenaRootRef} className="arena-dark h-screen flex flex-col bg-[#0b1120] text-[#e3ebf6] overflow-hidden">
       {/* Top Arena Header (matches Screenshots 11-13 + CIE 3 A to K Section left top corner + 02:00:00 descending timer) */}
-      <header className="h-arenaheader shrink-0 bg-arena-bg border-b border-arena-border px-3 sm:px-4 flex items-center justify-between gap-3">
+      <header className="h-arenaheader relative shrink-0 bg-[#0b1120] border-b border-[#26364b] px-3 sm:px-4 flex items-center justify-between gap-3">
         {/* Left top corner: CIE 3 A to K Section + problem tabs */}
         <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={() => navigate(`/contests/${contestId}`)}
-            className="p-1.5 rounded-btn text-slate-600 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+            className="p-1.5 rounded-btn text-[#9baec4] hover:text-white hover:bg-[#172337] shrink-0"
             title="Back to contest details"
           >
             <ArrowLeft size={16} />
           </button>
 
-          <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate max-w-[190px] sm:max-w-xs">
-            {contest.arena_title || 'CIE 3 A to K Section'}
+          <span className="font-semibold text-xs sm:text-sm text-[#e3ebf6] truncate max-w-[190px] sm:max-w-xs">
+            {contest.title || contest.arena_title || 'CIE 3 A to K Section'}
           </span>
 
-          <div className="hidden md:flex items-center gap-1 ml-2">
+          <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 items-center gap-1">
             {problems.map((p) => {
               const active = p.code === currentProblem.code;
               return (
@@ -435,13 +512,13 @@ export default function ArenaPage() {
                   onClick={() => navigate(`/contests/${contestId}/arena/${p.code}`)}
                   className={`relative w-8 h-7 rounded-chip text-xs font-bold transition-colors flex items-center justify-center ${
                     active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#22a8e8] text-slate-950'
+                      : 'text-[#9baec4] hover:bg-[#172337] hover:text-white'
                   }`}
                 >
                   {p.code}
                   {p.solved && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400" />
                   )}
                 </button>
               );
@@ -451,24 +528,21 @@ export default function ArenaPage() {
 
         {/* Right Controls: Participants, Descending 02:00:00 Timer, History, Leaderboard, Finish */}
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 mr-1">
-            <Users size={14} />
-            <span>{contest.participant_count}</span>
-          </div>
-
-          {/* 2-hour descending countdown timer pill */}
+          <div className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#9baec4]" title="Participants"><Users size={14} /><span>{contest.participant_count}</span></div>
           <div
-            title="2-hour descending contest timer"
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-btn bg-[#D1FAE5] border border-emerald-300 text-[#15803D] font-mono text-xs sm:text-sm font-bold"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-mono font-semibold ${
+              remainingSeconds <= 60
+                ? 'border-[#dc2626] bg-[#301c24] text-[#fb8794] animate-pulse'
+                : remainingSeconds <= 300
+                ? 'border-[#d97706] bg-[#3b2d1c] text-[#fbd38d]'
+                : 'border-[#1a6b4d] bg-[#102b26] text-[#54dba0]'
+            }`}
+            title="Contest time remaining"
           >
-            <Clock size={14} />
+            {networkOnline ? <Wifi size={13} aria-label="Network online" /> : <WifiOff size={13} aria-label="Network offline" />}
+            <Clock size={13} />
             <span>{formatCountdown(remainingSeconds)}</span>
-            <button
-              type="button"
-              onClick={() => setMuted((m) => !m)}
-              className="text-emerald-700 hover:text-emerald-900"
-              title={muted ? 'Unmute timer alert' : 'Mute timer alert'}
-            >
+            <button type="button" onClick={() => setMuted((m) => !m)} className="hover:text-white" aria-label={muted ? 'Unmute timer alert' : 'Mute timer alert'} title={muted ? 'Unmute timer alert' : 'Mute timer alert'}>
               {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
             </button>
           </div>
@@ -476,7 +550,7 @@ export default function ArenaPage() {
           <button
             type="button"
             onClick={openHistory}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border border-arena-border bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border border-[#26364b] bg-[#121d2e] hover:bg-[#1d2b42] text-xs font-medium text-[#e3ebf6]"
           >
             <History size={13} />
             <span>History</span>
@@ -485,7 +559,7 @@ export default function ArenaPage() {
           <button
             type="button"
             onClick={openLeaderboard}
-            className="p-1.5 rounded-btn border border-arena-border bg-white hover:bg-slate-50 text-slate-700"
+            className="p-1.5 rounded-btn border border-[#26364b] bg-[#121d2e] hover:bg-[#1d2b42] text-[#e3ebf6]"
             title="Leaderboard"
           >
             <Trophy size={14} />
@@ -493,33 +567,17 @@ export default function ArenaPage() {
 
           <button
             type="button"
-            onClick={() => toggleFullscreen(true)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border text-xs font-medium transition-colors ${
-              isBrowserFullscreen || isFullscreenEditor
-                ? 'bg-slate-900 border-slate-900 text-white'
-                : 'border-arena-border bg-white hover:bg-slate-50 text-slate-700'
-            }`}
-            title={isBrowserFullscreen || isFullscreenEditor ? 'Exit Fullscreen' : 'Full Screen Coding'}
-          >
-            {isBrowserFullscreen || isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            <span className="hidden sm:inline">
-              {isBrowserFullscreen || isFullscreenEditor ? 'Exit Fullscreen' : 'Fullscreen'}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setFinishModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-btn border border-red-300 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-600"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-btn border border-[#884354] bg-[#301c24] hover:bg-[#412430] text-xs font-semibold text-[#fb8794]"
           >
-            <Flag size={12} />
+            <Send size={12} />
             <span>Finish</span>
           </button>
         </div>
       </header>
 
       {/* Mobile problem selector */}
-      <div className="md:hidden flex items-center gap-1.5 px-3 py-1.5 bg-arena-subtle border-b border-arena-border">
+      <div className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 bg-[#121d2e] border-b border-[#26364b]">
         {problems.map((p) => (
           <button
             key={p.code}
@@ -527,8 +585,8 @@ export default function ArenaPage() {
             onClick={() => navigate(`/contests/${contestId}/arena/${p.code}`)}
             className={`px-3 py-1 rounded-chip text-xs font-bold ${
               p.code === currentProblem.code
-                ? 'bg-slate-900 text-white'
-                : 'bg-white border border-arena-border text-slate-700'
+                ? 'bg-[#22a8e8] text-slate-950'
+                : 'bg-[#0b1120] border border-[#26364b] text-[#e3ebf6]'
             }`}
           >
             {p.code}
@@ -536,24 +594,31 @@ export default function ArenaPage() {
         ))}
       </div>
 
-      {/* Warning / Status Banner (matches Screenshot 11 & 13) */}
-      {bannerVisible && (
-        <div className="shrink-0 bg-warn-bg border-b border-warn-border text-warn-text px-4 py-1.5 text-xs flex items-center justify-between gap-3">
+      {/* Warning / Status Banner */}
+      {remainingSeconds <= 300 && remainingSeconds > 0 && !finishedBanner ? (
+        <div role="alert" className="shrink-0 bg-[#3a1a22] border-b border-[#dc2626]/60 text-[#fca5a5] px-4 py-2 text-xs font-semibold flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Clock size={14} className="text-[#f87171] shrink-0" />
+            <span>
+              Exam ending soon — only {formatCountdown(remainingSeconds)} left! Save and submit your solutions before the timer reaches 00:00:00.
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="shrink-0 bg-[#291f14] border-b border-[#574225] text-amber-300 px-4 py-2 text-xs flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertTriangle size={14} className="shrink-0" />
             <span>
-              Live updates are active — your timer and submissions keep working normally. Verdicts appear
-              automatically.
+              Live updates are paused — your timer and submissions keep working normally. Verdicts appear automatically.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setBannerVisible(false)}
-            className="text-amber-900/70 hover:text-amber-950"
-            aria-label="Dismiss banner"
-          >
-            <X size={14} />
-          </button>
+        </div>
+      )}
+
+      {proctorWarning && (
+        <div role="alert" className="fixed top-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-lg border border-amber-500/60 bg-[#291f14] px-4 py-2 text-xs font-semibold text-amber-200 shadow-xl">
+          <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+          <span>{proctorWarning}</span>
         </div>
       )}
 
@@ -563,40 +628,24 @@ export default function ArenaPage() {
         {!isFullscreenEditor && (
           <section
             style={{ '--left-pane-w': `${leftWidthPct}%` }}
-            className="flex flex-col bg-white border-b lg:border-b-0 lg:border-r border-arena-border min-h-0 w-full lg:w-[var(--left-pane-w)] lg:h-full max-h-[45vh] lg:max-h-none"
+            className="flex flex-col bg-[#0b1120] border-b lg:border-b-0 lg:border-r border-[#26364b] min-h-0 w-full lg:w-[var(--left-pane-w)] lg:h-full max-h-[45vh] lg:max-h-none"
           >
-            <div className="h-10 shrink-0 bg-arena-subtle border-b border-arena-border px-4 flex items-center justify-between">
-              <span className="px-3 py-1 rounded-chip bg-white border border-arena-border text-xs font-semibold text-slate-900 shadow-arena-panel">
-                Description
-              </span>
-              <div className="flex items-center gap-1 text-xs text-slate-500">
-                <button
-                  type="button"
-                  onClick={() => setFontScale((s) => Math.max(85, s - 10))}
-                  className="px-1.5 py-0.5 rounded hover:bg-slate-200"
-                >
-                  A-
-                </button>
-                <span className="w-9 text-center">{fontScale}%</span>
-                <button
-                  type="button"
-                  onClick={() => setFontScale((s) => Math.min(125, s + 10))}
-                  className="px-1.5 py-0.5 rounded hover:bg-slate-200"
-                >
-                  A+
-                </button>
+            <div className="h-10 shrink-0 bg-[#121d2e] border-b border-[#26364b] px-4 flex items-center justify-between">
+              <div className="flex h-full items-center gap-1">
+                <button type="button" onClick={() => setLeftTab('description')} className={`h-full border-b-2 px-1 mr-4 text-xs font-semibold ${leftTab === 'description' ? 'border-[#22a8e8] text-white' : 'border-transparent text-[#9baec4] hover:text-white'}`}>Description</button>
+                {submissionResult && <button type="button" onClick={() => setLeftTab('result')} className={`h-full border-b-2 px-1 text-xs font-semibold ${leftTab === 'result' ? 'border-[#22a8e8] text-white' : 'border-transparent text-[#9baec4] hover:text-white'}`}>Result <span className={submissionResult.ok ? 'text-emerald-400' : 'text-red-400'}>●</span></button>}
               </div>
             </div>
 
+            {leftTab === 'description' ? (
             <div
               className="flex-1 overflow-y-auto p-5 space-y-5"
-              style={{ fontSize: `${fontScale}%` }}
             >
               {/* Title & Prev/Next */}
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-                    {currentProblem.code}. {currentProblem.title}
+                  <h1 className="text-lg sm:text-xl font-bold text-[#e3ebf6]">
+                    {currentProblem.code}. {currentProblem.title.replace(/^\d+\.\s*/, '')}
                   </h1>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -605,7 +654,7 @@ export default function ArenaPage() {
                       onClick={() =>
                         navigate(`/contests/${contestId}/arena/${problems[currentIdx - 1].code}`)
                       }
-                      className="p-1 rounded border border-arena-border text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                      className="p-1 rounded border border-[#26364b] text-[#9baec4] hover:text-white hover:bg-[#172337] disabled:opacity-40"
                     >
                       <ChevronLeft size={15} />
                     </button>
@@ -615,7 +664,7 @@ export default function ArenaPage() {
                       onClick={() =>
                         navigate(`/contests/${contestId}/arena/${problems[currentIdx + 1].code}`)
                       }
-                      className="p-1 rounded border border-arena-border text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                      className="p-1 rounded border border-[#26364b] text-[#9baec4] hover:text-white hover:bg-[#172337] disabled:opacity-40"
                     >
                       <ChevronRight size={15} />
                     </button>
@@ -626,93 +675,120 @@ export default function ArenaPage() {
                   <span
                     className={`px-2.5 py-0.5 rounded-full font-semibold ${
                       currentProblem.difficulty === 'Intermediate'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-[#3b2d1c] text-[#fbd38d]'
+                        : 'bg-[#14372d] text-[#71e3af]'
                     }`}
                   >
                     {currentProblem.difficulty}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#121d2e] border border-[#26364b] text-[#e3ebf6] font-semibold">
                     {currentProblem.points} pts
                   </span>
-                  <span className="inline-flex items-center gap-1 text-slate-500 ml-1">
+                  <span className="inline-flex items-center gap-1 text-[#9baec4] ml-1">
                     <Clock size={12} /> {currentProblem.time_limit_sec}s
                   </span>
-                  <span className="text-slate-500">{currentProblem.memory_limit_mb}MB</span>
+                  <span className="text-[#9baec4]">{currentProblem.memory_limit_mb}MB</span>
                 </div>
               </div>
 
-              {/* Description Prose (LeetCode inline code & bold formatting) */}
-              <div className="text-sm text-slate-800 leading-relaxed space-y-3">
-                {currentProblem.description.split('\n\n').map((para, pIdx) => (
-                  <p key={pIdx} className="whitespace-pre-line">
-                    {para.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
-                      if (part.startsWith('**') && part.endsWith('**')) {
-                        return <strong key={i} className="font-semibold text-slate-950">{part.slice(2, -2)}</strong>;
-                      }
-                      if (part.startsWith('`') && part.endsWith('`')) {
-                        return (
-                          <code
-                            key={i}
-                            className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[12px] text-slate-800"
-                          >
-                            {part.slice(1, -1)}
-                          </code>
-                        );
-                      }
-                      return part;
-                    })}
-                  </p>
-                ))}
+              {/* Description Prose */}
+              <div className="text-sm text-[#dce6f3] leading-relaxed space-y-3">
+                {currentProblem.description
+                  .split('\n\n')
+                  .filter((para) => !para.trim().startsWith('```'))
+                  .map((para, pIdx) => (
+                    <p key={pIdx} className="whitespace-pre-line">
+                      {renderInlineText(para)}
+                    </p>
+                  ))}
               </div>
 
-              {/* LeetCode-style Examples */}
-              <div className="space-y-4">
+              {/* Render-style Sample Walkthrough */}
+              {currentProblem.format?.walkthrough && (
+                <div className="space-y-2">
+                  <h2 className="text-sm font-bold text-[#e3ebf6]">Sample Walkthrough</h2>
+                  <pre className="whitespace-pre-wrap break-words rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs leading-relaxed text-[#e3ebf6]">
+                    {currentProblem.format.walkthrough}
+                  </pre>
+                </div>
+              )}
+
+              {/* Render-style Task */}
+              {currentProblem.format?.task && (
+                <div className="space-y-2">
+                  <h2 className="text-sm font-bold text-[#e3ebf6]">Task</h2>
+                  <p className="text-sm text-[#dce6f3] leading-relaxed whitespace-pre-line">
+                    {renderInlineText(currentProblem.format.task)}
+                  </p>
+                </div>
+              )}
+
+              {/* Render-style Input & Output Format */}
+              {currentProblem.format?.inputFormat && (
+                <div className="space-y-1.5">
+                  <h2 className="text-sm font-bold text-[#e3ebf6]">Input Format</h2>
+                  <div className="rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs leading-relaxed text-[#e3ebf6] whitespace-pre-line">
+                    {renderInlineText(currentProblem.format.inputFormat)}
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.format?.outputFormat && (
+                <div className="space-y-1.5">
+                  <h2 className="text-sm font-bold text-[#e3ebf6]">Output Format</h2>
+                  <div className="rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs leading-relaxed text-[#e3ebf6] whitespace-pre-line">
+                    {renderInlineText(currentProblem.format.outputFormat)}
+                  </div>
+                </div>
+              )}
+
+              {/* Constraints */}
+              <div className="space-y-1.5">
+                <h2 className="text-sm font-bold text-[#e3ebf6]">Constraints</h2>
+                <div className="rounded-md border border-[#26364b] bg-[#121d2e] p-3">
+                  <ul className="space-y-1 text-xs font-mono text-[#dce6f3]">
+                    {currentProblem.constraints.map((c, idx) => (
+                      <li key={idx}>{c}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* Render-style Side-by-Side Examples */}
+              <div className="space-y-4 pb-4">
                 {currentProblem.examples.map((ex, i) => (
                   <div key={i} className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-bold text-slate-900">{ex.label}:</h2>
-                      <button
-                        type="button"
-                        disabled={running}
-                        onClick={() => handleRunSingleTest(i)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-arena-border hover:border-blue-400 text-[11px] font-sans font-semibold text-slate-700"
-                      >
-                        <Play size={10} />
-                        Run Case
-                      </button>
+                      <h2 className="text-sm font-bold text-[#e3ebf6]">{ex.label}</h2>
                     </div>
-                    <div className="border-l-2 border-slate-300 pl-3.5 py-0.5 font-mono text-xs text-slate-800 space-y-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <strong className="font-sans text-slate-900">Input:</strong>{' '}
-                        <span>{ex.displayInput || ex.input.replace(/\n/g, ' | ')}</span>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Input</div>
+                        <pre className="min-h-14 whitespace-pre-wrap break-words rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs text-[#e3ebf6]">{ex.displayInput || ex.input}</pre>
                       </div>
                       <div>
-                        <strong className="font-sans text-slate-900">Output:</strong>{' '}
-                        <span>{ex.displayOutput || ex.output}</span>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Output</div>
+                        <pre className="min-h-14 whitespace-pre-wrap break-words rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs text-[#e3ebf6]">{ex.displayOutput || ex.output}</pre>
                       </div>
-                      {ex.explanation && (
-                        <div>
-                          <strong className="font-sans text-slate-900">Explanation:</strong>{' '}
-                          <span className="font-sans text-slate-700">{ex.explanation}</span>
-                        </div>
-                      )}
                     </div>
+                    {ex.explanation && <div className="rounded-md border border-[#26364b] bg-[#121d2e] p-3 text-xs leading-relaxed text-[#dce6f3]"><strong>Explanation: </strong>{ex.explanation}</div>}
                   </div>
                 ))}
               </div>
-
-              {/* Constraints */}
-              <div className="space-y-2 pb-4">
-                <h2 className="text-sm font-bold text-slate-900">Constraints & Test Suite</h2>
-                <ul className="list-disc pl-5 space-y-1 text-xs font-mono text-slate-700">
-                  {currentProblem.constraints.map((c, idx) => (
-                    <li key={idx}>{c}</li>
-                  ))}
-                  <li>Test suite: 2 sample test cases + 3 hidden test cases (evaluated on Submit)</li>
-                </ul>
-              </div>
             </div>
+            ) : submissionResult && (
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                <div className="flex items-start gap-2">
+                  {submissionResult.ok ? <CheckCircle2 size={20} className="text-emerald-400 shrink-0" /> : <XCircle size={20} className="text-red-400 shrink-0" />}
+                  <div><h2 className={`text-lg font-bold ${submissionResult.ok ? 'text-[#54dba0]' : 'text-[#fb8794]'}`}>{submissionResult.verdict}</h2><p className="mt-1 text-xs text-[#9baec4]">{submissionResult.simulated ? 'Practice preview: code was not executed.' : submissionResult.ok ? 'Your code produced the expected output on every test.' : 'Review the test results and try again.'}</p></div>
+                </div>
+                <div className="text-xs font-semibold text-[#e3ebf6]">{submissionResult.passedTests} / {submissionResult.totalTests} tests passed</div>
+                <div className="h-1.5 rounded-full bg-slate-700 overflow-hidden"><div className={`h-full ${submissionResult.ok ? 'bg-emerald-500' : 'bg-red-500'}`} style={{ width: `${submissionResult.totalTests ? (submissionResult.passedTests / submissionResult.totalTests) * 100 : 0}%` }} /></div>
+                {!submissionResult.simulated && <div className="rounded-md border border-[#26364b] bg-[#121d2e] p-3"><div className="text-xs text-[#9baec4]">Runtime</div><div className="mt-1 text-lg font-bold text-[#e3ebf6]">{submissionResult.runtimeMs} ms</div></div>}
+                {submissionResult.testResults?.map((test) => <div key={test.index} className="flex items-center gap-2 rounded-md border border-[#26364b] bg-[#121d2e] px-3 py-2 text-xs text-[#e3ebf6]">{test.passed ? <CheckCircle2 size={14} className="text-emerald-400" /> : <XCircle size={14} className="text-red-400" />}<span className="font-semibold">Test {test.index}</span><span className="rounded-full border border-[#26364b] px-2 py-0.5 text-[10px] text-[#9baec4]">{test.isSample ? 'sample' : 'hidden'}</span><span className="ml-auto text-[#9baec4]">{test.status}</span></div>)}
+                {submissionResult.text && !submissionResult.ok && <pre className="whitespace-pre-wrap break-words rounded-md border border-[#26364b] bg-[#121d2e] p-3 text-xs text-[#e3ebf6]">{submissionResult.text}</pre>}
+              </div>
+            )}
           </section>
         )}
 
@@ -722,60 +798,35 @@ export default function ArenaPage() {
             onMouseDown={() => {
               draggingRef.current = true;
             }}
-            className="hidden lg:flex w-1.5 bg-slate-200 hover:bg-blue-400 cursor-col-resize items-center justify-center shrink-0 transition-colors"
+            className="hidden lg:flex w-1.5 bg-[#172337] hover:bg-sky-400 cursor-col-resize items-center justify-center shrink-0 transition-colors"
             title="Drag to resize panels"
           />
         )}
 
         {/* Right Pane: Code Editor + Bottom Test Console */}
-        <section className={`flex-1 flex flex-col min-w-0 min-h-0 ${isFullscreenEditor ? 'bg-black' : 'bg-white'}`}>
+        <section ref={editorPaneRef} className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0b1120]">
           {/* Action Bar: Language + Run Sample Tests + Submit */}
           <div
-            className={`h-11 shrink-0 border-b px-3 sm:px-4 flex items-center justify-between gap-2 ${
-              isFullscreenEditor ? 'bg-[#0A0A0A] border-neutral-800' : 'bg-arena-subtle border-arena-border'
-            }`}
+            className="h-11 shrink-0 border-b px-3 sm:px-4 flex items-center justify-between gap-2 bg-[#121d2e] border-[#26364b]"
           >
-            <div className="flex items-center gap-2">
-              <div
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border text-xs font-medium ${
-                  isFullscreenEditor
-                    ? 'bg-[#141414] border-neutral-700 text-neutral-100'
-                    : 'bg-white border-arena-border text-slate-800'
-                }`}
-              >
-                <Code2 size={14} className={isFullscreenEditor ? 'text-neutral-400' : 'text-slate-500'} />
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className={`bg-transparent focus:outline-none font-medium ${
-                    isFullscreenEditor ? 'text-neutral-100' : 'text-slate-800'
-                  }`}
-                >
-                  <option value="Python" className="text-slate-900">Python</option>
-                  <option value="JavaScript" className="text-slate-900">JavaScript</option>
-                  <option value="C++" className="text-slate-900">C++</option>
-                </select>
-              </div>
-            </div>
+            <div />
 
             <div className="flex items-center gap-2">
-              {!isFullscreenEditor && (
                 <button
                   type="button"
                   disabled={running || submitting}
                   onClick={handleRunSampleTests}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-btn bg-white border border-arena-border hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-btn bg-[#172337] border border-[#304259] hover:bg-[#23334a] text-xs font-semibold text-[#e3ebf6] disabled:opacity-50"
                 >
                   <Play size={13} />
                   <span>{running ? 'Running...' : 'Run sample tests'}</span>
                 </button>
-              )}
 
               <button
                 type="button"
                 disabled={running || submitting}
                 onClick={handleSubmit}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-btn bg-brand-submit hover:bg-blue-800 text-xs font-semibold text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-btn bg-[#22a8e8] hover:bg-[#0d94e8] text-xs font-semibold text-[#071423] disabled:opacity-50"
               >
                 <Send size={13} />
                 <span>{submitting ? 'Submitting...' : 'Submit'}</span>
@@ -785,76 +836,89 @@ export default function ArenaPage() {
 
           {/* Editor Utility Strip */}
           <div
-            className={`h-8 shrink-0 border-b px-3 flex items-center justify-end gap-2 ${
-              isFullscreenEditor
-                ? 'bg-[#050505] border-neutral-800 text-neutral-400'
-                : 'bg-white border-arena-border text-slate-500'
-            }`}
+            className="h-10 shrink-0 border-b px-3 flex items-center justify-between gap-2 bg-[#0b1120] border-[#26364b] text-[#9baec4]"
           >
+            <div className="flex items-center gap-2">
+              <Code2 size={16} className="text-[#9baec4]" />
+              <div
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-btn border text-xs font-medium bg-[#121d2e] border-[#26364b] text-[#e3ebf6]"
+              >
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="bg-transparent focus:outline-none font-medium text-[#e3ebf6]"
+                >
+                  <option value="Python" className="bg-[#121d2e] text-[#e3ebf6]">Python</option>
+                  <option value="JavaScript" className="bg-[#121d2e] text-[#e3ebf6]">JavaScript</option>
+                  <option value="C++" className="bg-[#121d2e] text-[#e3ebf6]">C++</option>
+                </select>
+              </div>
+            </div>
+            <div className="relative flex items-center gap-2">
             <button
               type="button"
               onClick={() => handleCodeChange(currentProblem.starterCode?.[language] || '')}
-              className={`p-1 rounded ${isFullscreenEditor ? 'hover:bg-neutral-800 hover:text-white' : 'hover:bg-slate-100 hover:text-slate-900'}`}
+              className="p-1 rounded hover:bg-[#172337] hover:text-white"
               title="Reset to starter template"
             >
               <RotateCcw size={13} />
             </button>
+            <button type="button" className="p-1 rounded hover:bg-[#172337] hover:text-white" title="Editor settings" aria-label="Editor settings" aria-expanded={editorSettingsOpen} onClick={() => setEditorSettingsOpen((open) => !open)}><SlidersHorizontal size={14} /></button>
+            {editorSettingsOpen && <div className="absolute right-7 top-8 z-30 w-48 rounded-md border border-[#26364b] bg-[#121d2e] p-3 shadow-lg text-xs text-[#e3ebf6]"><label htmlFor="editor-font-size" className="block mb-2">Font size: {editorFontSize}px</label><input id="editor-font-size" type="range" min="11" max="22" value={editorFontSize} onChange={(event) => setEditorFontSize(Number(event.target.value))} className="w-full" /></div>}
             <button
               type="button"
-              onClick={() => {
-                setIsFullscreenEditor((f) => {
-                  const next = !f;
-                  if (next && !document.fullscreenElement) {
-                    (arenaRootRef.current || document.documentElement).requestFullscreen?.().catch(() => {});
-                  } else if (!next && document.fullscreenElement) {
-                    document.exitFullscreen?.().catch(() => {});
-                  }
-                  return next;
-                });
-              }}
-              className={`p-1 rounded ${isFullscreenEditor ? 'hover:bg-neutral-800 hover:text-white' : 'hover:bg-slate-100 hover:text-slate-900'}`}
-              title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Fullscreen coding mode'}
+              onClick={() => { if (document.fullscreenElement) document.exitFullscreen?.(); else requestArenaFullscreen(); }}
+              className="p-1 rounded hover:bg-[#172337] hover:text-white"
+              title={isBrowserFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-label={isBrowserFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             >
-              {isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              {isBrowserFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
+            </div>
           </div>
 
-          {/* Full Black Code Editor */}
-          <div className="flex-1 min-h-[180px] bg-black text-slate-100 font-mono text-[13px] leading-6 flex overflow-auto relative">
-            <div className="bg-[#080808] text-neutral-500 select-none text-right py-3 px-3 shrink-0 border-r border-neutral-900">
-              {Array.from({ length: lineCount }, (_, i) => (
-                <div key={i}>{i + 1}</div>
-              ))}
-            </div>
-            <textarea
+          {/* Syntax-highlighted editor with independent scrolling */}
+          <div className="arena-editor flex-1 min-h-0 bg-[#1b212c] overflow-hidden"
+            onPasteCapture={() => {
+              recordProctorEvent('paste_attempt', 'Paste activity');
+            }}
+          >
+            <CodeMirror
               value={code}
-              onChange={(e) => handleCodeChange(e.target.value)}
-              onPaste={() => {
-                apiFetch(`/api/contests/${contestId}/proctoring`, {
-                  method: 'POST',
-                  body: JSON.stringify({ eventType: 'paste_attempt' }),
-                }).catch(() => {});
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Tab') {
-                  e.preventDefault();
-                  const { selectionStart, selectionEnd } = e.target;
-                  const next = code.slice(0, selectionStart) + '    ' + code.slice(selectionEnd);
-                  handleCodeChange(next);
-                  requestAnimationFrame(() => {
-                    e.target.selectionStart = e.target.selectionEnd = selectionStart + 4;
-                  });
-                }
-              }}
-              spellCheck={false}
-              className="flex-1 bg-black text-slate-100 p-3 resize-none focus:outline-none font-mono text-[13px] leading-6 whitespace-pre overflow-x-auto"
+              height="100%"
+              theme={oneDark}
+              extensions={[language === 'Python' ? python() : language === 'JavaScript' ? javascript() : cpp()]}
+              onChange={handleCodeChange}
+              style={{ fontSize: `${editorFontSize}px` }}
+              className="h-full [&_.cm-editor]:h-full [&_.cm-scroller]:overflow-auto"
+              basicSetup={{ lineNumbers: true, highlightActiveLine: true, foldGutter: false }}
             />
           </div>
 
-          {/* Bottom Test & Output Console (hidden while in Fullscreen coding mode) */}
-          {!isFullscreenEditor && (
-          <div className="h-56 shrink-0 bg-white border-t border-arena-border flex flex-col">
-            <div className="h-9 shrink-0 bg-arena-subtle border-b border-arena-border px-4 flex items-center justify-between gap-4 text-xs font-medium">
+          {/* Drag or use the arrow keys to resize the test console. */}
+          <div
+            role="separator"
+            aria-label="Resize test console"
+            aria-orientation="horizontal"
+            aria-valuenow={consoleHeight}
+            tabIndex={0}
+            className="arena-console-handle"
+            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }}
+            onPointerMove={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const bounds = editorPaneRef.current?.getBoundingClientRect();
+              if (bounds) setConsoleHeight(Math.max(100, Math.min(bounds.height * 0.65, bounds.bottom - event.clientY)));
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                const max = (editorPaneRef.current?.clientHeight || 500) * 0.65;
+                setConsoleHeight((height) => Math.max(100, Math.min(max, height + (event.key === 'ArrowUp' ? 20 : -20))));
+              }
+            }}
+          ><span /></div>
+          <div style={{ height: consoleHeight }} className="max-h-[65%] min-h-0 shrink-0 bg-[#0b1120] border-t border-[#26364b] flex flex-col">
+            <div className="h-9 shrink-0 bg-[#121d2e] border-b border-[#26364b] px-4 flex items-center justify-between gap-4 text-xs font-medium">
               <div className="flex items-center gap-5 h-full">
                 {[
                   { key: 'sample', label: 'Sample Tests' },
@@ -867,236 +931,113 @@ export default function ArenaPage() {
                     onClick={() => setConsoleTab(t.key)}
                     className={`h-full border-b-2 transition-colors ${
                       consoleTab === t.key
-                        ? 'border-slate-900 text-slate-900 font-semibold'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        ? 'border-sky-400 text-white font-semibold'
+                        : 'border-transparent text-[#9baec4] hover:text-white'
                     }`}
                   >
-                    {t.label}
+                    {t.label}{t.key === 'sample' && sampleResults && <span className={sampleResults.passedCount === sampleResults.totalCount ? 'text-emerald-400' : 'text-red-400'}> {sampleResults.passedCount}/{sampleResults.totalCount}</span>}
                   </button>
                 ))}
               </div>
-              {consoleTab === 'sample' && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAddingTest((v) => !v)}
-                    className="px-2.5 py-1 rounded border border-arena-border bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold"
-                  >
-                    + Add Test Case
-                  </button>
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={handleRunSampleTests}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold disabled:opacity-50"
-                  >
-                    <Play size={10} />
-                    {running ? 'Running...' : 'Run All Tests'}
-                  </button>
-                </div>
-              )}
+              <button type="button" onClick={() => { const next = !consoleExpanded; setConsoleExpanded(next); setConsoleHeight(next ? (editorPaneRef.current?.clientHeight || 500) * 0.6 : 224); }} className="shrink-0 text-[#9baec4] hover:text-white" aria-expanded={consoleExpanded}>{consoleExpanded ? '⌄ Collapse' : '⌃ Expand'}</button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 text-xs">
+            <div className="flex-1 min-h-0 overflow-auto p-3.5 text-xs">
               {consoleTab === 'sample' && (
                 <div className="space-y-3">
-                  {addingTest && (
-                    <div className="p-3 rounded-btn bg-arena-subtle border border-blue-300 space-y-2">
-                      <div className="font-semibold text-slate-800">Add Custom Test Case</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <textarea
-                          rows={2}
-                          value={newTestInput}
-                          onChange={(e) => setNewTestInput(e.target.value)}
-                          placeholder="Stdin input (e.g. 2\n1 9\n10)"
-                          className="p-2 rounded bg-white border border-arena-border font-mono text-[11px]"
-                        />
-                        <textarea
-                          rows={2}
-                          value={newTestExpected}
-                          onChange={(e) => setNewTestExpected(e.target.value)}
-                          placeholder="Expected stdout (e.g. 0 1)"
-                          className="p-2 rounded bg-white border border-arena-border font-mono text-[11px]"
-                        />
-                      </div>
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setAddingTest(false)}
-                          className="px-2.5 py-1 rounded border border-arena-border bg-white text-[11px]"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!newTestInput.trim()) return;
-                            setExtraTests((prev) => [
-                              ...prev,
-                              { input: newTestInput.trim(), expected: newTestExpected.trim(), isExtra: true },
-                            ]);
-                            setNewTestInput('');
-                            setNewTestExpected('');
-                            setAddingTest(false);
-                          }}
-                          className="px-3 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold"
-                        >
-                          Save Case
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {sampleResults && (
-                    <div className="flex items-center justify-between gap-2 font-semibold">
-                      {sampleResults.passedCount === sampleResults.totalCount ? (
-                        <span className="text-emerald-700 inline-flex items-center gap-1.5">
-                          <CheckCircle2 size={15} />
-                          Passed {sampleResults.passedCount} / {sampleResults.totalCount} test case(s)!
-                        </span>
-                      ) : (
-                        <span className="text-red-600 inline-flex items-center gap-1.5">
-                          <XCircle size={15} />
-                          Passed {sampleResults.passedCount} / {sampleResults.totalCount} test case(s)
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {[...currentProblem.sampleTests, ...extraTests].map((tc, idx) => {
-                      const runItem = sampleResults?.results?.find((r) => r.index === idx + 1);
-                      return (
-                        <div
-                          key={idx}
-                          className={`p-2.5 rounded-btn border font-mono flex flex-col justify-between gap-2 ${
-                            runItem
-                              ? runItem.passed
-                                ? 'bg-emerald-50 border-emerald-200'
-                                : 'bg-red-50 border-red-200'
-                              : 'bg-arena-subtle border-arena-border'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between font-sans font-semibold mb-1.5">
-                              <span className="text-slate-800">
-                                {tc.isExtra ? `Custom Case ${idx + 1}` : `Sample Case ${idx + 1}`}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                {runItem && (
-                                  <span
-                                    className={`text-[11px] font-bold ${
-                                      runItem.passed ? 'text-emerald-700' : 'text-red-600'
-                                    }`}
-                                  >
-                                    {runItem.passed ? 'Passed' : 'Failed'} ({runItem.runtimeMs}ms)
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  disabled={running}
-                                  onClick={() => handleRunSingleTest(idx)}
-                                  className="px-2 py-0.5 rounded bg-white border border-arena-border hover:border-blue-400 text-[11px] font-semibold text-slate-800"
-                                >
-                                  Run
-                                </button>
-                              </div>
-                            </div>
-                            <div className="text-[11px] text-slate-600">
-                              <span className="font-sans font-medium">Input:</span>{' '}
-                              <span className="text-slate-900">{tc.input.replace(/\n/g, ' | ')}</span>
-                            </div>
-                            <div className="text-[11px] text-slate-600 mt-0.5">
-                              <span className="font-sans font-medium">Expected:</span>{' '}
-                              <span className="text-slate-900">{tc.expected}</span>
-                            </div>
-                            {runItem && (
-                              <div className="text-[11px] text-slate-600 mt-0.5">
-                                <span className="font-sans font-medium">Your Output:</span>{' '}
-                                <span className="text-slate-900 font-semibold">
-                                  {runItem.stderr ? runItem.stderr : runItem.actual || '(empty)'}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCustomInput(tc.input);
-                                setConsoleTab('custom');
-                              }}
-                              className="text-[11px] font-sans text-blue-600 hover:underline"
-                            >
-                              Edit in Custom Input →
+                  {!sampleResults ? (
+                    <p className="text-[#9baec4] leading-relaxed">Click <strong className="text-[#e3ebf6]">Run sample tests</strong> to check your code against the provided examples — no need to type input.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className={sampleResults.passedCount === sampleResults.totalCount ? 'text-emerald-400 text-sm' : 'text-red-400 text-sm'}>{sampleResults.passedCount}/{sampleResults.totalCount} sample tests passed <span className="text-slate-400">— {sampleResults.passedCount === sampleResults.totalCount ? 'ready to Submit' : 'review the results below'}</span></p>
+                      {sampleResults.simulated && <p className="text-xs text-[#9baec4]">Practice preview: code was not executed.</p>}
+                      {currentProblem.sampleTests.map((tc, idx) => {
+                        const result = sampleResults.results?.find((item) => item.index === idx + 1);
+                        if (!result) return null;
+                        const expanded = expandedTest === idx;
+                        return (
+                          <div key={idx} className={`rounded-md border bg-[#0f1726] ${result.passed ? 'border-emerald-700/60' : 'border-red-700/60'}`}>
+                            <button type="button" onClick={() => setExpandedTest(expanded ? -1 : idx)} aria-expanded={expanded} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-[#e3ebf6]">
+                              {result.passed ? <CheckCircle2 size={16} className="text-emerald-400" /> : <XCircle size={16} className="text-red-400" />}
+                              <span>Test {idx + 1}</span><span className="rounded-full border border-[#26364b] px-2 py-0.5 text-[10px] text-[#9baec4]">sample</span>
+                              {!sampleResults.simulated && <span className="ml-auto text-xs text-[#9baec4]">{result.runtimeMs}ms</span>}<ChevronDown size={14} className={`${sampleResults.simulated ? 'ml-auto ' : ''}${expanded ? 'rotate-180' : ''}`} />
                             </button>
-                            {tc.isExtra && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExtraTests((prev) =>
-                                    prev.filter((_, eIdx) => eIdx !== idx - currentProblem.sampleTests.length)
-                                  )
-                                }
-                                className="text-[11px] font-sans text-red-600 hover:underline"
-                              >
-                                Remove
-                              </button>
-                            )}
+                            {expanded && <div className="space-y-3 border-t border-[#26364b] p-3">
+                              <div><div className="mb-1 text-[10px] font-semibold uppercase text-[#9baec4]">Input</div><pre className="overflow-auto whitespace-pre-wrap rounded border border-[#26364b] bg-[#121d2e] p-2 font-mono text-xs text-[#e3ebf6]">{tc.input}</pre></div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div><div className="mb-1 text-[10px] font-semibold uppercase text-[#9baec4]">Expected</div><pre className="overflow-auto whitespace-pre-wrap rounded border border-[#26364b] bg-[#121d2e] p-2 font-mono text-xs text-[#e3ebf6]">{tc.expected}</pre></div>
+                                <div><div className="mb-1 text-[10px] font-semibold uppercase text-[#9baec4]">Your output</div><pre className="overflow-auto whitespace-pre-wrap rounded border border-[#26364b] bg-[#121d2e] p-2 font-mono text-xs text-[#e3ebf6]">{sampleResults.simulated ? '(not executed)' : result.stderr || result.actual || '(empty)'}</pre></div>
+                              </div>
+                            </div>}
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
               {consoleTab === 'custom' && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-700 font-semibold">Custom Stdin Input</span>
-                      {currentProblem.sampleTests.map((tc, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setCustomInput(tc.input)}
-                          className="px-2 py-0.5 rounded bg-arena-subtle border border-arena-border hover:border-slate-400 text-[11px] text-slate-700"
-                        >
-                          Load Case {idx + 1}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={running}
-                      onClick={handleRunCustom}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-btn bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      <Play size={11} />
-                      {running ? 'Running...' : 'Run Custom Input'}
-                    </button>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={customInput}
-                    onChange={(e) => setCustomInput(e.target.value)}
-                    placeholder="Enter custom stdin here..."
-                    className="w-full p-2.5 rounded-btn bg-arena-subtle border border-arena-border font-mono text-xs text-slate-900 focus:outline-none focus:border-blue-500"
-                  />
+                <div className="space-y-3">
+                  <textarea aria-label="Custom input" value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Type custom input here..." className="w-full min-h-[76px] resize-y rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-xs text-[#e3ebf6] placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+                  <button type="button" disabled={running} onClick={handleRunCustom} className="inline-flex items-center gap-1.5 rounded-md border border-[#304259] bg-[#172337] hover:bg-[#23334a] px-3 py-1.5 text-xs font-semibold text-[#e3ebf6] disabled:opacity-50">{running ? 'Running...' : 'Run with custom input'}</button>
                 </div>
               )}
 
               {consoleTab === 'output' && (
                 <div className="space-y-2.5">
                   {!outputPayload ? (
-                    <p className="text-slate-500">Run custom input or click Submit to see test case results and verdict here.</p>
+                    <p className="text-[#9baec4]">Run custom input or click Submit to see test case results and verdict here.</p>
+                  ) : outputPayload.isCustom ? (
+                    <div
+                      className={`p-3.5 rounded-btn border space-y-3 ${
+                        outputPayload.ok
+                          ? 'bg-[#102b26] border-[#1a6b4d] text-[#54dba0]'
+                          : 'bg-[#301c24] border-[#884354] text-[#fb8794]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-sm">
+                        <span className="inline-flex items-center gap-1.5">
+                          {outputPayload.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                          {outputPayload.title}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#9baec4]">
+                          {currentProblem.code}. {currentProblem.title}
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Input</div>
+                        <pre className="whitespace-pre-wrap break-words rounded border border-[#26364b] bg-[#121d2e] p-2.5 font-mono text-xs text-[#e3ebf6]">
+                          {outputPayload.input || '(empty)'}
+                        </pre>
+                      </div>
+
+                      <div className={`grid grid-cols-1 ${outputPayload.expected !== null ? 'sm:grid-cols-2' : ''} gap-3`}>
+                        <div>
+                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Your Output</div>
+                          <pre className="whitespace-pre-wrap break-words rounded border border-[#26364b] bg-[#121d2e] p-2.5 font-mono text-xs text-[#e3ebf6]">
+                            {outputPayload.text}
+                          </pre>
+                        </div>
+                        {outputPayload.expected !== null && (
+                          <div>
+                            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Expected Output</div>
+                            <pre className="whitespace-pre-wrap break-words rounded border border-[#26364b] bg-[#121d2e] p-2.5 font-mono text-xs text-[#54dba0]">
+                              {outputPayload.expected}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : outputPayload.totalTests === undefined && outputPayload.ok && !outputPayload.simulated ? (
+                    <pre className="rounded-md border border-[#26364b] bg-[#121d2e] p-3 font-mono text-sm whitespace-pre-wrap break-words text-[#e3ebf6]">{outputPayload.text}</pre>
                   ) : (
                     <div
                       className={`p-3.5 rounded-btn border space-y-2.5 ${
                         outputPayload.ok
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : 'bg-red-50 border-red-200 text-red-900'
+                          ? 'bg-[#102b26] border-[#1a6b4d] text-[#54dba0]'
+                          : 'bg-[#301c24] border-[#884354] text-[#fb8794]'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-sm">
@@ -1104,14 +1045,14 @@ export default function ArenaPage() {
                           {outputPayload.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
                           {outputPayload.title}
                           {outputPayload.pointsAwarded > 0 && (
-                            <span className="ml-1 px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 text-[11px] font-bold">
+                            <span className="ml-1 px-2 py-0.5 rounded-full bg-[#14372d] border border-[#1a6b4d] text-[#71e3af] text-[11px] font-bold">
                               +{outputPayload.pointsAwarded} pts
                             </span>
                           )}
                         </span>
                         {outputPayload.totalTests !== undefined && (
                           <span className="text-xs font-mono">
-                            {outputPayload.passedTests}/{outputPayload.totalTests} test cases passed · {outputPayload.runtimeMs}ms
+                            {outputPayload.passedTests}/{outputPayload.totalTests} test cases passed{!outputPayload.simulated && ` · ${outputPayload.runtimeMs}ms`}
                           </span>
                         )}
                       </div>
@@ -1123,8 +1064,8 @@ export default function ArenaPage() {
                               key={tr.index}
                               className={`px-2.5 py-1 rounded-chip text-[11px] font-semibold border ${
                                 tr.passed
-                                  ? 'bg-white border-emerald-300 text-emerald-800'
-                                  : 'bg-white border-red-300 text-red-700'
+                                  ? 'bg-[#14372d] border-[#1a6b4d] text-[#71e3af]'
+                                  : 'bg-[#3b2029] border-[#884354] text-[#fb8794]'
                               }`}
                             >
                               Test {tr.index} ({tr.isSample ? 'Sample' : 'Hidden'}): {tr.status}
@@ -1134,7 +1075,7 @@ export default function ArenaPage() {
                       )}
 
                       {outputPayload.text && (
-                        <pre className="font-mono text-xs bg-white/80 p-2 rounded border border-black/10 whitespace-pre-wrap">
+                        <pre className="font-mono text-xs bg-[#172337] p-2 rounded border border-[#304259] text-[#e3ebf6] whitespace-pre-wrap">
                           {outputPayload.text}
                         </pre>
                       )}
@@ -1155,27 +1096,28 @@ export default function ArenaPage() {
               )}
             </div>
           </div>
-          )}
         </section>
       </div>
 
+      {integrityScore !== null && <div className={`fixed bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-full border bg-[#0a101c] px-2.5 py-1 text-[11px] font-semibold shadow-lg ${integrityScore < 60 ? 'border-red-600/70 text-red-400' : 'border-emerald-600/70 text-emerald-400'}`} aria-label={`Contest integrity: ${integrityScore} percent`}><Shield size={13} /><span>{integrityScore}%</span><Camera size={12} className="text-slate-400" /><AlertTriangle size={12} className="text-slate-400" /><Fingerprint size={12} className="text-slate-400" /></div>}
+
       {/* History Modal */}
       {historyOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xl rounded-card bg-white border border-arena-border p-5 shadow-xl text-slate-900">
-            <div className="flex items-center justify-between pb-3 border-b border-arena-border">
-              <h3 className="font-bold text-base">Submission History</h3>
-              <button type="button" onClick={() => setHistoryOpen(false)} className="p-1 text-slate-500 hover:text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-xl rounded-card bg-[#0c1422] border border-[#26364b] p-5 shadow-xl text-[#e3ebf6]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#26364b]">
+              <h3 className="font-bold text-base text-white">Submission History</h3>
+              <button type="button" onClick={() => setHistoryOpen(false)} className="p-1 text-[#9baec4] hover:text-white">
                 <X size={17} />
               </button>
             </div>
             <div className="mt-3 max-h-80 overflow-y-auto">
               {submissions.length === 0 ? (
-                <p className="text-xs text-slate-500 py-8 text-center">No submissions yet in this contest.</p>
+                <p className="text-xs text-[#9baec4] py-8 text-center">No submissions yet in this contest.</p>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-arena-border text-slate-500">
+                    <tr className="border-b border-[#26364b] text-[#9baec4]">
                       <th className="py-2 pr-3">Problem</th>
                       <th className="py-2 pr-3">Language</th>
                       <th className="py-2 pr-3">Verdict</th>
@@ -1183,18 +1125,18 @@ export default function ArenaPage() {
                       <th className="py-2">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#1e293b]">
                     {submissions.map((s) => (
                       <tr key={s.id}>
-                        <td className="py-2.5 pr-3 font-semibold">{s.problem_code}. {s.problem_title}</td>
-                        <td className="py-2.5 pr-3">{s.language}</td>
+                        <td className="py-2.5 pr-3 font-semibold text-white">{s.problem_code}. {s.problem_title}</td>
+                        <td className="py-2.5 pr-3 text-[#dce6f3]">{s.language}</td>
                         <td className="py-2.5 pr-3">
-                          <span className={s.verdict === 'Accepted' ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}>
+                          <span className={s.verdict === 'Accepted' ? 'text-[#54dba0] font-semibold' : 'text-[#fb8794] font-semibold'}>
                             {s.verdict}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3">{s.passed_tests}/{s.total_tests}</td>
-                        <td className="py-2.5 text-slate-500">{s.runtime_ms}ms</td>
+                        <td className="py-2.5 pr-3 text-[#dce6f3]">{s.passed_tests}/{s.total_tests}</td>
+                        <td className="py-2.5 text-[#9baec4]">{s.runtime_ms}ms</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1207,24 +1149,24 @@ export default function ArenaPage() {
 
       {/* Leaderboard Modal */}
       {leaderboardOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-card bg-white border border-arena-border p-5 shadow-xl text-slate-900">
-            <div className="flex items-center justify-between pb-3 border-b border-arena-border">
-              <h3 className="font-bold text-base">Live Leaderboard</h3>
-              <button type="button" onClick={() => setLeaderboardOpen(false)} className="p-1 text-slate-500 hover:text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-card bg-[#0c1422] border border-[#26364b] p-5 shadow-xl text-[#e3ebf6]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#26364b]">
+              <h3 className="font-bold text-base text-white">Live Leaderboard</h3>
+              <button type="button" onClick={() => setLeaderboardOpen(false)} className="p-1 text-[#9baec4] hover:text-white">
                 <X size={17} />
               </button>
             </div>
             <div className="mt-3 space-y-2">
               {leaderboard.map((row, idx) => (
-                <div key={row.user_id} className="flex items-center justify-between p-2.5 rounded-btn bg-arena-subtle border border-arena-border text-xs">
+                <div key={row.user_id} className="flex items-center justify-between p-2.5 rounded-btn bg-[#121d2e] border border-[#26364b] text-xs">
                   <div className="flex items-center gap-2.5">
-                    <span className="font-bold text-slate-500 w-4">#{idx + 1}</span>
-                    <span className="font-semibold text-slate-900">{row.name}</span>
+                    <span className="font-bold text-[#9baec4] w-4">#{idx + 1}</span>
+                    <span className="font-semibold text-white">{row.name}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-slate-500">{row.solved_count} solved</span>
-                    <span className="font-bold text-emerald-700">{row.total_points} pts</span>
+                    <span className="text-[#9baec4]">{row.solved_count} solved</span>
+                    <span className="font-bold text-[#54dba0]">{row.total_points} pts</span>
                   </div>
                 </div>
               ))}
@@ -1235,36 +1177,36 @@ export default function ArenaPage() {
 
       {/* Finish Contest Confirmation Modal */}
       {finishModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-card bg-white border border-arena-border p-5 shadow-xl text-slate-900">
-            <h3 className="font-bold text-base">Finish & submit contest?</h3>
-            <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-              Review your progress before ending your contest session.
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-card bg-[#0c1422] border border-[#26364b] p-5 shadow-xl text-[#e3ebf6]">
+            <h3 className="font-bold text-base text-white">Finish & submit contest?</h3>
+            <p className="mt-1.5 text-xs text-[#9baec4] leading-relaxed">
+              Review your progress before ending your contest session. The arena will be locked after you finish.
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-2.5 rounded-btn bg-arena-subtle border border-arena-border">
-                <div className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-btn bg-[#121d2e] border border-[#26364b]">
+                <div className="text-sm font-bold text-white">
                   {problems.filter((p) => p.solved).length} / {problems.length}
                 </div>
-                <div className="text-[11px] text-slate-500">Solved</div>
+                <div className="text-[11px] text-[#9baec4]">Solved</div>
               </div>
-              <div className="p-2.5 rounded-btn bg-arena-subtle border border-arena-border">
-                <div className="text-sm font-bold text-emerald-700">
+              <div className="p-2.5 rounded-btn bg-[#121d2e] border border-[#26364b]">
+                <div className="text-sm font-bold text-[#54dba0]">
                   {problems.reduce((acc, p) => acc + (p.solved ? p.points : 0), 0)} pts
                 </div>
-                <div className="text-[11px] text-slate-500">Score</div>
+                <div className="text-[11px] text-[#9baec4]">Score</div>
               </div>
-              <div className="p-2.5 rounded-btn bg-arena-subtle border border-arena-border">
-                <div className="text-sm font-bold font-mono text-slate-900">
+              <div className="p-2.5 rounded-btn bg-[#121d2e] border border-[#26364b]">
+                <div className="text-sm font-bold font-mono text-white">
                   {formatCountdown(remainingSeconds)}
                 </div>
-                <div className="text-[11px] text-slate-500">Remaining</div>
+                <div className="text-[11px] text-[#9baec4]">Remaining</div>
               </div>
             </div>
 
             {finishError && (
-              <div className="mt-3 p-2.5 rounded-btn bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="mt-3 p-2.5 rounded-btn bg-[#301c24] border border-[#884354] text-xs text-[#fb8794]">
                 {finishError}
               </div>
             )}
@@ -1274,7 +1216,7 @@ export default function ArenaPage() {
                 type="button"
                 disabled={finishing}
                 onClick={() => setFinishModalOpen(false)}
-                className="px-4 py-1.5 rounded-btn border border-arena-border text-xs font-medium text-slate-700"
+                className="px-4 py-1.5 rounded-btn border border-[#26364b] bg-[#121d2e] hover:bg-[#1d2b42] text-xs font-medium text-[#e3ebf6]"
               >
                 Keep coding
               </button>
@@ -1293,72 +1235,72 @@ export default function ArenaPage() {
 
       {/* Final Score Summary Modal after Finishing Contest */}
       {finalScoreSummary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg rounded-card bg-white border border-arena-border p-6 shadow-xl text-slate-900 space-y-5">
-            <div className="flex items-center justify-between border-b border-arena-border pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-card bg-[#0c1422] border border-[#26364b] p-6 shadow-xl text-[#e3ebf6] space-y-5">
+            <div className="flex items-center justify-between border-b border-[#26364b] pb-3">
               <div>
-                <h3 className="font-bold text-lg text-slate-900">Contest Finished — Your Score</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{contest.title}</p>
+                <h3 className="font-bold text-lg text-white">Contest Finished — Your Score</h3>
+                <p className="text-xs text-[#9baec4] mt-0.5">{contest.title}</p>
               </div>
-              <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+              <span className="px-3 py-1 rounded-full bg-[#14372d] text-[#71e3af] text-xs font-bold">
                 Submitted
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="p-3 rounded-btn bg-emerald-50 border border-emerald-200">
-                <div className="text-xl font-extrabold text-emerald-700">
+              <div className="p-3 rounded-btn bg-[#102b26] border border-[#1a6b4d]">
+                <div className="text-xl font-extrabold text-[#54dba0]">
                   {finalScoreSummary.codingScore} / {finalScoreSummary.maxCodingScore}
                 </div>
-                <div className="text-[11px] font-medium text-emerald-900 mt-0.5">Coding Points</div>
+                <div className="text-[11px] font-medium text-[#71e3af] mt-0.5">Coding Points</div>
               </div>
-              <div className="p-3 rounded-btn bg-arena-subtle border border-arena-border">
-                <div className="text-xl font-extrabold text-slate-900">
+              <div className="p-3 rounded-btn bg-[#121d2e] border border-[#26364b]">
+                <div className="text-xl font-extrabold text-white">
                   {finalScoreSummary.solvedCount} / {finalScoreSummary.totalProblems}
                 </div>
-                <div className="text-[11px] font-medium text-slate-600 mt-0.5">Problems Solved</div>
+                <div className="text-[11px] font-medium text-[#9baec4] mt-0.5">Problems Solved</div>
               </div>
-              <div className="p-3 rounded-btn bg-blue-50 border border-blue-200">
-                <div className="text-xl font-extrabold text-blue-700">
+              <div className="p-3 rounded-btn bg-[#0d2238] border border-[#1e4a73]">
+                <div className="text-xl font-extrabold text-[#38bdf8]">
                   {finalScoreSummary.quizScore !== null
                     ? `${finalScoreSummary.quizScore} / ${finalScoreSummary.quizTotal}`
                     : `${finalScoreSummary.totalSubmissions}`}
                 </div>
-                <div className="text-[11px] font-medium text-blue-900 mt-0.5">
+                <div className="text-[11px] font-medium text-[#93c5fd] mt-0.5">
                   {finalScoreSummary.quizScore !== null ? 'CIE 3 Quiz' : 'Submissions'}
                 </div>
               </div>
             </div>
 
-            <div className="border border-arena-border rounded-btn overflow-hidden">
+            <div className="border border-[#26364b] rounded-btn overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-arena-subtle border-b border-arena-border text-slate-600">
+                <thead className="bg-[#121d2e] border-b border-[#26364b] text-[#9baec4]">
                   <tr>
                     <th className="py-2 px-3">Problem</th>
                     <th className="py-2 px-3">Status</th>
                     <th className="py-2 px-3 text-right">Points</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#1e293b]">
                   {finalScoreSummary.problemBreakdown.map((pb) => (
                     <tr key={pb.code}>
-                      <td className="py-2 px-3 font-medium text-slate-900">
+                      <td className="py-2 px-3 font-medium text-white">
                         {pb.code}. {pb.title}
                       </td>
                       <td className="py-2 px-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             pb.solved
-                              ? 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-[#14372d] text-[#71e3af]'
                               : pb.attempts > 0
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-600'
+                              ? 'bg-[#3b2d1c] text-[#fbd38d]'
+                              : 'bg-[#172337] text-[#9baec4]'
                           }`}
                         >
                           {pb.solved ? 'Accepted' : pb.attempts > 0 ? 'Attempted' : 'Not Attempted'}
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-right font-bold text-slate-900">
+                      <td className="py-2 px-3 text-right font-bold text-white">
                         {pb.earnedPoints} / {pb.points}
                       </td>
                     </tr>
@@ -1371,11 +1313,86 @@ export default function ArenaPage() {
               <button
                 type="button"
                 onClick={() => navigate(`/contests/${contestId}`)}
-                className="px-5 py-2 rounded-btn bg-brand-submit hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold"
+                className="px-5 py-2 rounded-btn bg-[#22a8e8] hover:bg-[#0d94e8] text-[#071423] text-xs sm:text-sm font-semibold"
               >
                 Back to Contest Overview
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Screen sharing bottom warning bar when fullscreen is active */}
+      <ScreenShareWarningBar
+        active={!finishedBanner && isBrowserFullscreen}
+        onStopSharing={() => {
+          if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+          }
+          setProctorWarning('Screen sharing stopped — return to fullscreen to continue.');
+        }}
+      />
+
+      {/* Render-style Fullscreen Required Overlay */}
+      {Boolean(contest.is_proctored) && !finishedBanner && !isBrowserFullscreen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#26364b] bg-[#0c1422] p-6 text-center shadow-2xl space-y-4">
+            <h2 className="text-xl font-bold text-white">Fullscreen required</h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              This contest is proctored. Return to fullscreen to continue — exits are recorded.
+            </p>
+            <button
+              type="button"
+              onClick={requestArenaFullscreen}
+              className="w-full rounded-lg bg-[#22a8e8] hover:bg-[#0d94e8] px-4 py-2.5 text-sm font-semibold text-[#071423] transition-colors"
+            >
+              Return to fullscreen
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 5-Minute Exam End Warning Modal */}
+      {fiveMinWarningOpen && !finishedBanner && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-500/60 bg-[#0c1422] p-6 text-center shadow-2xl space-y-4">
+            <div className="mx-auto w-11 h-11 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center">
+              <Clock size={22} />
+            </div>
+            <h2 className="text-lg font-bold text-white">5 Minutes Left!</h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Only <strong className="text-amber-300 font-mono">{formatCountdown(remainingSeconds)}</strong> remaining before the exam ends. Save and submit your solutions before time expires.
+            </p>
+            <button
+              type="button"
+              onClick={() => setFiveMinWarningOpen(false)}
+              className="w-full rounded-lg bg-[#22a8e8] hover:bg-[#0d94e8] px-4 py-2 text-xs font-semibold text-[#071423]"
+            >
+              Continue Coding
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Exam Time Ended Modal */}
+      {timeUpModalOpen && !finishedBanner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-red-500/60 bg-[#0c1422] p-6 text-center shadow-2xl space-y-4">
+            <div className="mx-auto w-11 h-11 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center">
+              <AlertTriangle size={22} />
+            </div>
+            <h2 className="text-lg font-bold text-white">Exam Time Ended</h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              The 00:00:00 timer has expired. Finish and submit your contest session now.
+            </p>
+            <button
+              type="button"
+              disabled={finishing}
+              onClick={handleFinishContest}
+              className="w-full rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-60"
+            >
+              {finishing ? 'Finishing...' : 'Finish & Submit Contest'}
+            </button>
           </div>
         </div>
       )}

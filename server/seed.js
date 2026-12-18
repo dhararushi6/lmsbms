@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { db } from './db.js';
-import { HARD_CIE3_QUIZ_QUESTIONS } from './quizData.js';
+import { HARD_CIE3_QUIZ_QUESTIONS, EXTRA_CIE3_PROBLEMS } from './practiceData.js';
 
 export const GOOGLE_ACCOUNTS = [
   {
@@ -515,6 +515,7 @@ export function seedDatabase() {
       starts_at = excluded.starts_at,
       ends_at = excluded.ends_at,
       display_date = excluded.display_date,
+      overview_text = excluded.overview_text,
       requires_quiz = excluded.requires_quiz
   `);
 
@@ -522,7 +523,7 @@ export function seedDatabase() {
     'cie-3-c-section',
     'CIE 3 for C Section',
     'CIE 3 for C Section',
-    'CIE 3 for C Section · 12:00 PM to 02:00 PM',
+    'CIE 3 for C Section · 11:15 AM to 01:15 PM',
     'Competitive Coding',
     'ICPC',
     'live',
@@ -531,12 +532,14 @@ export function seedDatabase() {
     0,
     7200,
     721,
-    '2026-12-08T12:00:00+05:30',
-    '2026-12-08T14:00:00+05:30',
-    '08-Dec-2026 · 12:00 PM - 02:00 PM',
-    'Continuous Internal Evaluation (CIE 3) for C Section scheduled from 12:00 PM to 02:00 PM. Complete the 20-question MCQ qualifier first, then solve all 4 problems within the 2-hour proctored window.',
+    '2026-12-19T11:15:00+05:30',
+    '2026-12-19T13:15:00+05:30',
+    '19-Dec-2026 · 11:15 AM - 01:15 PM',
+    'Continuous Internal Evaluation (CIE 3) for C Section scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. Complete the 10-question MCQ quiz and solve all 4 DP & Backtracking coding problems within the 2-hour proctored window.',
     1
   );
+
+  db.prepare('UPDATE contests SET duration_seconds = ? WHERE id = ?').run(7200, 'cie-3-c-section');
 
   upsertContest.run(
     'cie-2-a-to-k',
@@ -611,17 +614,17 @@ export function seedDatabase() {
     0,
     7200,
     753,
-    '2026-12-08T12:00:00+05:30',
-    '2026-12-08T14:00:00+05:30',
-    '08-Dec-2026 · 12:00 PM - 02:00 PM',
-    'Continuous Internal Evaluation (CIE 3) for Sections A to K. Complete the 20-question MCQ qualifier before entering the Arena.',
+    '2026-12-19T11:15:00+05:30',
+    '2026-12-19T13:15:00+05:30',
+    '19-Dec-2026 · 11:15 AM - 01:15 PM',
+    'Continuous Internal Evaluation (CIE 3) for Sections A to K scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. Complete the 10-question MCQ quiz and solve all 4 DP & Backtracking coding problems within the 2-hour proctored window.',
     1
   );
 
   // Seed problems for all CIE 3 & CIE 2 contests
   const upsertProblem = db.prepare(`
-    INSERT INTO problems (contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb, description, examples_json, constraints_json, starter_code_json, test_cases_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO problems (contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb, description, examples_json, constraints_json, starter_code_json, test_cases_json, format_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(contest_id, code) DO UPDATE SET
       title = excluded.title,
       topic = excluded.topic,
@@ -630,11 +633,22 @@ export function seedDatabase() {
       examples_json = excluded.examples_json,
       constraints_json = excluded.constraints_json,
       starter_code_json = excluded.starter_code_json,
-      test_cases_json = excluded.test_cases_json
+      test_cases_json = excluded.test_cases_json,
+      format_json = excluded.format_json
   `);
 
   for (const contestId of ['cie-3-c-section', 'cie-3-a-to-k', 'cie-2-a-to-k']) {
-    for (const p of EASY_LEETCODE_PROBLEMS) {
+    const selectedProblems = contestId.startsWith('cie-3-') ? EXTRA_CIE3_PROBLEMS : EASY_LEETCODE_PROBLEMS;
+    if (contestId.startsWith('cie-3-')) {
+      // Keep old problem rows for historical submissions, but free their codes for the new set.
+      const existing = db.prepare("SELECT id, code, title FROM problems WHERE contest_id = ? AND code NOT LIKE 'archive:%'").all(contestId);
+      const archive = db.prepare('UPDATE problems SET code = ? WHERE id = ?');
+      for (const old of existing) {
+        const replacement = selectedProblems.find((p) => p.code === old.code);
+        if (!replacement || replacement.title !== old.title) archive.run(`archive:${old.id}:${old.code}`, old.id);
+      }
+    }
+    for (const p of selectedProblems) {
       upsertProblem.run(
         contestId,
         p.code,
@@ -648,12 +662,13 @@ export function seedDatabase() {
         JSON.stringify(p.examples),
         JSON.stringify(p.constraints),
         JSON.stringify(p.starterCode),
-        JSON.stringify(p.testCases)
+        JSON.stringify(p.testCases),
+        p.format ? JSON.stringify(p.format) : null
       );
     }
   }
 
-  // Seed 20 Hard MCQ questions for CIE 3 contests
+  // Seed the optional 10-question quiz for CIE 3 contests
   const upsertQuizQ = db.prepare(`
     INSERT INTO contest_quiz_questions (contest_id, question_number, topic, difficulty, question_text, code_snippet, options_json, correct_index, explanation)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -668,7 +683,8 @@ export function seedDatabase() {
   `);
 
   for (const contestId of ['cie-3-c-section', 'cie-3-a-to-k']) {
-    for (const q of HARD_CIE3_QUIZ_QUESTIONS) {
+    db.prepare('DELETE FROM contest_quiz_questions WHERE contest_id = ? AND question_number > 10').run(contestId);
+    for (const q of HARD_CIE3_QUIZ_QUESTIONS.slice(0, 10)) {
       upsertQuizQ.run(
         contestId,
         q.question_number,

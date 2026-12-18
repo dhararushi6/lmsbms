@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = path.join(__dirname, 'data.sqlite');
+const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'data.sqlite');
 
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
@@ -12,6 +12,9 @@ export const db = new DatabaseSync(dbPath);
 
 export function initSchema() {
   db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS users (
@@ -165,6 +168,7 @@ export function initSchema() {
       constraints_json TEXT NOT NULL,
       starter_code_json TEXT NOT NULL,
       test_cases_json TEXT NOT NULL,
+      format_json TEXT,
       UNIQUE(contest_id, code),
       FOREIGN KEY (contest_id) REFERENCES contests(id) ON DELETE CASCADE
     );
@@ -200,6 +204,11 @@ export function initSchema() {
   // Safe migration for existing SQLite files
   try {
     db.exec('ALTER TABLE contests ADD COLUMN requires_quiz INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec('ALTER TABLE problems ADD COLUMN format_json TEXT');
   } catch {
     // column already exists
   }

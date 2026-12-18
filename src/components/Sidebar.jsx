@@ -33,7 +33,7 @@ const NAV_GROUPS = [
       { label: 'My Courses', to: '/courses?tab=my', matchPath: '/courses', icon: BookOpen },
       { label: 'Join Course', to: '/courses', icon: UserPlus },
       { label: 'Assignments', to: '/courses/competitive-coding?tab=assignments', icon: FileCode2 },
-      { label: 'Quizzes', to: '/courses/competitive-coding?tab=content', icon: ClipboardList },
+      { label: 'Quizzes', to: '/quizzes', icon: ClipboardList },
       { label: 'Join Session', to: '/dashboard?session=1', icon: Video },
     ],
   },
@@ -69,6 +69,12 @@ export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose 
   const [hoveredItem, setHoveredItem] = useState(null);
 
   const isItemActive = (item) => {
+    if (location.pathname === '/quizzes' || /^\/contests\/[^/]+\/quiz/.test(location.pathname)) {
+      return item.label === 'Quizzes';
+    }
+    if (location.pathname === '/contests' || location.pathname.startsWith('/contests/')) {
+      return item.label === 'Contests';
+    }
     if (item.matchPath) {
       if (item.to.includes('?')) {
         return location.pathname === item.matchPath && location.search.includes('tab=my');
@@ -89,7 +95,7 @@ export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose 
       {/* Top logo bar */}
       <div className="h-topbar flex items-center justify-between px-4 border-b border-border-subtle shrink-0">
         <NavLink to="/dashboard" className="flex items-center overflow-hidden">
-          <BrandLogo showText={isExpanded} size="sm" />
+          <BrandLogo showText={isExpanded} gradientText size="sm" />
         </NavLink>
         {mobileOpen && (
           <button
@@ -113,11 +119,11 @@ export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose 
       </button>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-4">
+      <nav className="sidebar-nav flex-1 overflow-y-auto py-3 px-2.5 space-y-4">
         {NAV_GROUPS.map((group, idx) => (
           <div key={idx} className="space-y-1">
             {group.label && isExpanded && (
-              <div className="px-2.5 pt-2 pb-1 text-eyebrow uppercase text-text-muted">
+              <div className="px-2.5 pt-2 pb-1 text-xs font-semibold tracking-wide uppercase text-text-muted">
                 {group.label}
               </div>
             )}
@@ -133,6 +139,7 @@ export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose 
                 >
                   <NavLink
                     to={item.to}
+                    aria-current={active ? 'page' : 'false'}
                     onClick={() => mobileOpen && onMobileClose()}
                     className={`flex items-center gap-3 rounded-btn transition-colors ${
                       isExpanded ? 'px-2.5 py-2' : 'justify-center py-2.5 px-2'
@@ -143,7 +150,7 @@ export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose 
                     }`}
                   >
                     <Icon size={18} className="shrink-0" strokeWidth={1.85} />
-                    {isExpanded && <span className="text-[13px] font-medium truncate">{item.label}</span>}
+                    {isExpanded && <span className="text-[15px] font-medium truncate">{item.label}</span>}
                   </NavLink>
 
                   {/* Tooltip in collapsed mode */}

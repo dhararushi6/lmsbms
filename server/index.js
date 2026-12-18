@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import { db, initSchema } from './db.js';
 import { GOOGLE_ACCOUNTS, seedDatabase, seedUserDefaults } from './seed.js';
 import { executeCode } from './runner.js';
+import { solveProblemForInput } from './practiceData.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
@@ -249,7 +250,7 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
       title: 'Signal Grid',
       subtitle: 'Array & Prefix Sums · Easy',
       points: 100,
-      contestId: 'cie-3-c-section',
+      contestId: 'cie-3-a-to-k',
     },
   });
 });
@@ -375,14 +376,15 @@ app.get('/api/contests', authMiddleware, (req, res) => {
   const contests = db
     .prepare(
       `SELECT c.*,
-              (SELECT COUNT(*) FROM problems p WHERE p.contest_id = c.id) as problem_count,
+              (SELECT COUNT(*) FROM problems p WHERE p.contest_id = c.id AND p.code NOT LIKE 'archive:%') as problem_count,
               cr.id as registration_id
        FROM contests c
        LEFT JOIN contest_registrations cr ON cr.contest_id = c.id AND cr.user_id = ?`
     )
     .all(req.user.id);
 
-  let filtered = contests;
+  // Keep the C Section records intact, but hide that contest from the list.
+  let filtered = contests.filter((contest) => contest.id !== 'cie-3-c-section');
   if (tab === 'live') filtered = filtered.filter((c) => c.status === 'live');
   else if (tab === 'upcoming') filtered = filtered.filter((c) => c.status === 'upcoming');
   else if (tab === 'past') filtered = filtered.filter((c) => c.status === 'ended' || c.status === 'archived');
@@ -425,7 +427,7 @@ app.get('/api/contests', authMiddleware, (req, res) => {
 
 function buildContestScoreSummary(contestId, userId) {
   const problems = db
-    .prepare('SELECT id, code, title, points FROM problems WHERE contest_id = ? ORDER BY code ASC')
+    .prepare("SELECT id, code, title, points FROM problems WHERE contest_id = ? AND code NOT LIKE 'archive:%' ORDER BY code ASC")
     .all(contestId);
 
   const problemBreakdown = problems.map((p) => {
@@ -450,7 +452,7 @@ function buildContestScoreSummary(contestId, userId) {
   const maxCodingScore = problemBreakdown.reduce((acc, p) => acc + p.points, 0);
   const solvedCount = problemBreakdown.filter((p) => p.solved).length;
   const totalSubmissions = db
-    .prepare('SELECT COUNT(*) as cnt FROM submissions WHERE contest_id = ? AND user_id = ?')
+    .prepare("SELECT COUNT(*) as cnt FROM submissions s JOIN problems p ON p.id = s.problem_id WHERE s.contest_id = ? AND s.user_id = ? AND p.code NOT LIKE 'archive:%'")
     .get(contestId, userId)?.cnt || 0;
 
   const quizAttempt = db
@@ -487,9 +489,9 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
   const problems = db
     .prepare(
       `SELECT id, contest_id, code, title, topic, difficulty, points, time_limit_sec, memory_limit_mb,
-              description, examples_json, constraints_json, starter_code_json, test_cases_json
+              description, examples_json, constraints_json, starter_code_json, test_cases_json, format_json
        FROM problems
-       WHERE contest_id = ?
+       WHERE contest_id = ? AND code NOT LIKE 'archive:%'
        ORDER BY code ASC`
     )
     .all(contest.id)
@@ -508,6 +510,7 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
         time_limit_sec: p.time_limit_sec,
         memory_limit_mb: p.memory_limit_mb,
         description: p.description,
+        format: p.format_json ? JSON.parse(p.format_json) : null,
         examples: JSON.parse(p.examples_json),
         constraints: JSON.parse(p.constraints_json),
         starterCode: JSON.parse(p.starter_code_json),
@@ -541,7 +544,39 @@ app.get('/api/contests/:contestId', authMiddleware, (req, res) => {
   });
 });
 
-// Pre-CIE 3 20-question Hard MCQ Quiz endpoints
+// ---------- QUIZZES ----------
+app.get('/api/quizzes', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.title, c.arena_title, c.category, c.status, c.display_date, c.requires_quiz,
+              COUNT(q.id) as question_count
+       FROM contests c
+       JOIN contest_quiz_questions q ON q.contest_id = c.id
+       WHERE c.id != 'cie-3-c-section'
+       GROUP BY c.id
+       ORDER BY c.starts_at DESC`
+    )
+    .all();
+
+  const quizzes = rows.map((row) => {
+    const attempt = db
+      .prepare('SELECT score, total_questions, completed_at FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
+      .get(row.id, req.user.id);
+    const topics = db
+      .prepare('SELECT DISTINCT topic FROM contest_quiz_questions WHERE contest_id = ?')
+      .all(row.id)
+      .map((t) => t.topic);
+    return {
+      ...row,
+      topics,
+      attempt: attempt || null,
+    };
+  });
+
+  res.json({ quizzes });
+});
+
+// Pre-CIE 3 MCQ Quiz endpoints
 app.get('/api/contests/:contestId/quiz', authMiddleware, (req, res) => {
   const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
   if (!contest) return res.status(404).json({ error: 'Contest not found' });
@@ -661,10 +696,7 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
       .prepare('SELECT id FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?')
       .get(contest.id, req.user.id);
     if (!quizAttempt) {
-      return res.status(403).json({
-        error: 'Complete the 20-question Hard MCQ Quiz before entering CIE 3 Arena.',
-        code: 'QUIZ_REQUIRED',
-      });
+      return res.status(403).json({ error: 'Complete the contest quiz before entering the coding arena.' });
     }
   }
 
@@ -681,8 +713,8 @@ app.post('/api/contests/:contestId/arena/start', authMiddleware, (req, res) => {
   const durationMs = (contest.duration_seconds || 7200) * 1000;
   const existingEndsMs = reg.ends_at ? new Date(reg.ends_at).getTime() : 0;
 
-  // Start a fresh 2-hour descending window if unstarted, expired, or re-entering after finish
-  if (!reg.started_at || !reg.ends_at || existingEndsMs <= now || (reg.finished_at && req.body?.resumeFresh)) {
+  // A new visit after finishing starts a fresh attempt while retaining submissions.
+  if (!reg.started_at || !reg.ends_at || existingEndsMs <= now || reg.finished_at) {
     const startedAt = new Date(now).toISOString();
     const endsAt = new Date(now + durationMs).toISOString();
     db.prepare(
@@ -709,6 +741,29 @@ app.post('/api/contests/:contestId/arena/finish', authMiddleware, (req, res) => 
   );
   const scoreSummary = buildContestScoreSummary(req.params.contestId, req.user.id);
   res.json({ finishedAt: now, scoreSummary });
+});
+
+app.post('/api/contests/:contestId/reset', authMiddleware, (req, res) => {
+  const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(req.params.contestId);
+  if (!contest) return res.status(404).json({ error: 'Contest not found' });
+
+  db.prepare('DELETE FROM contest_quiz_attempts WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id);
+  db.prepare('DELETE FROM submissions WHERE contest_id = ? AND user_id = ?').run(contest.id, req.user.id);
+  db.prepare(
+    `UPDATE contest_registrations
+     SET started_at = NULL,
+         ends_at = NULL,
+         finished_at = NULL,
+         tab_switches = 0,
+         window_blurs = 0,
+         paste_attempts = 0,
+         fullscreen_exits = 0,
+         integrity_score = 100,
+         activity_log_json = '[]'
+     WHERE contest_id = ? AND user_id = ?`
+  ).run(contest.id, req.user.id);
+
+  res.json({ ok: true, message: 'Attempt reset' });
 });
 
 app.post('/api/contests/:contestId/proctoring', authMiddleware, (req, res) => {
@@ -765,14 +820,30 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
     extraTests = [],
   } = req.body || {};
   const problem = db
-    .prepare('SELECT * FROM problems WHERE contest_id = ? AND code = ?')
+    .prepare("SELECT * FROM problems WHERE contest_id = ? AND code = ? AND code NOT LIKE 'archive:%'")
     .get(req.params.contestId, problemCode);
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
+  const practicePreview = false;
+
+  const normalize = (s) => String(s ?? '').replace(/\r\n/g, '\n').trim();
+
   if (customInput !== null && customInput !== undefined) {
-    const result = await executeCode({ language, code, stdin: String(customInput) });
-    return res.json({ mode: 'custom', result });
+    const stdin = String(customInput);
+    const execRes = await executeCode({ language, code, stdin });
+    const expected = solveProblemForInput(problem.title, stdin);
+    const matched = expected !== null ? execRes.ok && normalize(execRes.stdout) === normalize(expected) : null;
+    return res.json({
+      mode: 'custom',
+      result: {
+        ...execRes,
+        input: stdin,
+        expected,
+        matched,
+        problemTitle: problem.title,
+      },
+    });
   }
 
   const allSampleTests = JSON.parse(problem.test_cases_json).filter((t) => t.isSample);
@@ -793,8 +864,10 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
 
   const results = [];
   for (const tc of testsToRun) {
-    const execRes = await executeCode({ language, code, stdin: tc.input });
-    const passed = execRes.ok && execRes.stdout === tc.expected.trim();
+    const execRes = practicePreview
+      ? { ok: true, stdout: '', stderr: '', runtimeMs: 0 }
+      : await executeCode({ language, code, stdin: tc.input });
+    const passed = practicePreview || (execRes.ok && execRes.stdout.replace(/\r\n/g, '\n').trim() === tc.expected.replace(/\r\n/g, '\n').trim());
     results.push({
       index: tc.originalIndex,
       isExtra: tc.isExtra,
@@ -809,6 +882,7 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
 
   res.json({
     mode: testIndex !== null && testIndex !== undefined ? 'single' : 'sample',
+    simulated: practicePreview,
     passedCount: results.filter((r) => r.passed).length,
     totalCount: results.length,
     results,
@@ -819,11 +893,12 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
 app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => {
   const { problemCode, language = 'Python', code = '' } = req.body || {};
   const problem = db
-    .prepare('SELECT * FROM problems WHERE contest_id = ? AND code = ?')
+    .prepare("SELECT * FROM problems WHERE contest_id = ? AND code = ? AND code NOT LIKE 'archive:%'")
     .get(req.params.contestId, problemCode);
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
+  const practicePreview = false;
   const tests = JSON.parse(problem.test_cases_json);
   let passedTests = 0;
   let totalRuntime = 0;
@@ -834,10 +909,12 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
 
   for (let i = 0; i < tests.length; i++) {
     const tc = tests[i];
-    const execRes = await executeCode({ language, code, stdin: tc.input });
+    const execRes = practicePreview
+      ? { ok: true, stdout: '', stderr: '', runtimeMs: 0, timedOut: false }
+      : await executeCode({ language, code, stdin: tc.input });
     totalRuntime += execRes.runtimeMs;
     lastStdout = execRes.stdout;
-    const passed = execRes.ok && execRes.stdout === tc.expected.trim();
+    const passed = practicePreview || (execRes.ok && execRes.stdout.replace(/\r\n/g, '\n').trim() === tc.expected.replace(/\r\n/g, '\n').trim());
 
     const status = !execRes.ok
       ? execRes.timedOut
@@ -896,7 +973,7 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
     db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(problem.points, req.user.id);
   }
 
-  const outputSummary = verdict === 'Accepted' ? `All ${tests.length} test cases passed. Output: ${lastStdout}` : firstFailureDetail;
+  const outputSummary = practicePreview ? 'Practice preview: code was not executed.' : verdict === 'Accepted' ? `All ${tests.length} test cases passed. Output: ${lastStdout}` : firstFailureDetail;
 
   const insert = db
     .prepare(
@@ -917,13 +994,13 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
     );
 
   const submission = db.prepare('SELECT * FROM submissions WHERE id = ?').get(Number(insert.lastInsertRowid));
-  res.json({ submission, testResults, pointsAwarded: verdict === 'Accepted' ? problem.points : 0 });
+  res.json({ submission, testResults, simulated: practicePreview, pointsAwarded: verdict === 'Accepted' ? problem.points : 0 });
 });
 
 app.get('/api/contests/:contestId/submissions', authMiddleware, (req, res) => {
   const rows = db
     .prepare(
-      `SELECT s.*, p.code as problem_code, p.title as problem_title
+      `SELECT s.*, CASE WHEN p.code LIKE 'archive:%' THEN substr(p.code, -1) ELSE p.code END as problem_code, p.title as problem_title
        FROM submissions s
        JOIN problems p ON p.id = s.problem_id
        WHERE s.contest_id = ? AND s.user_id = ?
@@ -946,6 +1023,7 @@ app.get('/api/contests/:contestId/leaderboard', authMiddleware, (req, res) => {
        FROM contest_registrations cr
        JOIN users u ON u.id = cr.user_id
        LEFT JOIN submissions s ON s.contest_id = cr.contest_id AND s.user_id = u.id
+         AND EXISTS (SELECT 1 FROM problems active_problem WHERE active_problem.id = s.problem_id AND active_problem.code NOT LIKE 'archive:%')
        LEFT JOIN problems p ON p.id = s.problem_id
        WHERE cr.contest_id = ?
        GROUP BY u.id

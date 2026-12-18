@@ -15,7 +15,7 @@ export default function Footer({ compact = false }) {
           <div className="flex items-center gap-3">
             <span>© 2026 BMSCE LMS</span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-elevated border border-border-subtle text-[11px] font-medium text-text-secondary">
-              Demo project
+              Learning Management System
             </span>
           </div>
           <div className="flex items-center gap-5">

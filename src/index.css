@@ -41,3 +41,42 @@
     radial-gradient(circle at 85% 65%, rgba(20, 83, 45, 0.22) 0%, transparent 50%);
 }
 
+
+/* Coding arena palette, based on the dark LMS workspace. */
+.arena-dark { color: #dce6f3; background: #0b1120; }
+.arena-dark .bg-white, .arena-dark.bg-arena-bg { background-color: #0b1120; }
+.arena-dark .bg-arena-subtle, .arena-dark .bg-slate-100 { background-color: #121d2e; }
+.arena-dark .border-arena-border, .arena-dark .border-slate-200, .arena-dark .border-slate-300 { border-color: #26364b; }
+.arena-dark .text-slate-950, .arena-dark .text-slate-900, .arena-dark .text-slate-800, .arena-dark .text-slate-700 { color: #e3ebf6; }
+.arena-dark .text-slate-600, .arena-dark .text-slate-500 { color: #9baec4; }
+.arena-dark .hover\:bg-slate-50:hover, .arena-dark .hover\:bg-slate-100:hover, .arena-dark .hover\:bg-slate-200:hover { background-color: #23334a; }
+.arena-dark .hover\:text-slate-900:hover { color: #fff; }
+.arena-dark .bg-emerald-50 { background-color: #102b26; border-color: #1a6b4d; }
+.arena-dark .bg-red-50 { background-color: #301c24; border-color: #884354; }
+.arena-dark .text-emerald-700, .arena-dark .text-emerald-900 { color: #54dba0; }
+.arena-dark .text-red-600, .arena-dark .text-red-900 { color: #fb8794; }
+.arena-dark .bg-brand-submit { background-color: #22a8e8; color: #071423; }
+.arena-dark select option { color: #e3ebf6; background: #121d2e; }
+.arena-dark textarea { color: #e3ebf6; }
+.arena-console-handle { height: 8px; flex-shrink: 0; background: #172337; border-top: 1px solid #26364b; cursor: row-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.arena-console-handle span { width: 24px; height: 3px; border-radius: 5px; background: #64748b; }
+.arena-console-handle:hover, .arena-console-handle:focus-visible { background: #23334a; outline: 1px solid #38bdf8; }
+
+.arena-dark .bg-white\/80 { background-color: #172337; border-color: #304259; color: #e3ebf6; }
+.arena-dark .bg-emerald-100 { background-color: #14372d; color: #71e3af; }
+.arena-dark .bg-amber-100 { background-color: #3b2d1c; color: #fbd38d; }
+
+/* Editor surface and line-number gutter in the reference coding workspace. */
+.arena-editor .cm-editor, .arena-editor .cm-scroller { background: #1e1e1e; }
+.arena-editor .cm-editor.cm-focused { outline: none; }
+.arena-editor .cm-scroller { font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace; line-height: 1.65; }
+.arena-editor .cm-gutters { background: #1e1e1e; border-right: 1px solid #293343; color: #758396; }
+.arena-editor .cm-lineNumbers .cm-gutterElement { min-width: 3em; padding: 0 10px 0 6px; }
+.arena-editor .cm-content { padding: 12px 0; caret-color: #f8fafc; }
+.arena-editor .cm-gutter { padding-top: 12px; }
+.arena-editor .cm-activeLine, .arena-editor .cm-activeLineGutter { background: #292929; }
+
+/* Wider sidebar scrollbar for easier navigation. */
+.sidebar-nav::-webkit-scrollbar { width: 14px; }
+.sidebar-nav::-webkit-scrollbar-thumb { background: #858585; border-radius: 9999px; border: 1px solid #101827; }
+.sidebar-nav::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
