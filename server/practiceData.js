@@ -491,7 +491,7 @@ export function solveProblemForInput(problemTitle, rawInput) {
       return 'NONE';
     }
 
-    target = Math.max(0, Math.min(200, Math.trunc(target)));
+    target = Math.max(0, Math.min(40, Math.trunc(target)));
     const candidates = [...new Set(rawCands.map((x) => Math.trunc(x)).filter((x) => x > 0))].sort((a, b) => a - b);
     if (!candidates.length || target === 0) return target === 0 ? '' : 'NONE';
 
@@ -507,7 +507,6 @@ export function solveProblemForInput(problemTitle, rawInput) {
         path.push(candidates[i]);
         dfs(i, rem - candidates[i]);
         path.pop();
-        if (out.length >= 2000) return;
       }
     };
     dfs(0, target);
@@ -559,8 +558,8 @@ export function solveProblemForInput(problemTitle, rawInput) {
       return '-1';
     }
 
-    amount = Math.max(0, Math.min(100000, Math.trunc(amount)));
-    const validCoins = coins.map((c) => Math.trunc(c)).filter((c) => c > 0);
+    amount = Math.max(0, Math.min(10000, Math.trunc(amount)));
+    const validCoins = coins.map((c) => Math.trunc(c)).filter((c) => c > 0).slice(0, 12);
     if (!validCoins.length) return amount === 0 ? '0' : '-1';
 
     const dp = new Array(amount + 1).fill(Infinity);
@@ -603,8 +602,8 @@ export function solveProblemForInput(problemTitle, rawInput) {
       return '0';
     }
 
-    W = Math.max(0, Math.min(100000, Math.trunc(W)));
-    const count = Math.min(weights.length, values.length);
+    W = Math.max(0, Math.min(10000, Math.trunc(W)));
+    const count = Math.min(weights.length, values.length, 100);
     const dp = new Array(W + 1).fill(0);
     for (let i = 0; i < count; i += 1) {
       const w = Math.trunc(weights[i]);

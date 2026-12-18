@@ -4,19 +4,31 @@ import {
   BarChart,
   BarChart2,
   BookOpen,
+  Briefcase,
+  Brain,
+  Building2,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Code2,
+  Compass,
   FileCode2,
+  FolderGit2,
+  Gauge,
   History,
   Home,
+  Layers,
   Mic,
   Puzzle,
+  Rocket,
+  ShieldCheck,
   Swords,
   Target,
   TrendingUp,
+  Trophy,
   UserCircle,
   UserPlus,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -43,7 +55,7 @@ const NAV_GROUPS = [
       { label: 'Assigned Problems', to: '/contests/cie-3-a-to-k', icon: Puzzle },
       { label: 'Contests', to: '/contests', matchPath: '/contests', icon: Swords },
       { label: 'My Submissions', to: '/contests/cie-3-a-to-k?tab=submissions', icon: History },
-      { label: 'Leaderboard', to: '/contests/cie-3-a-to-k?leaderboard=1', icon: TrophyIcon },
+      { label: 'Leaderboard', to: '/contests/cie-3-a-to-k?leaderboard=1', icon: Trophy },
       { label: 'Skill Analytics', to: '/dashboard#analytics', icon: TrendingUp },
       { label: 'Coding Analytics', to: '/dashboard#coding', icon: BarChart2 },
       { label: 'AI Interviews', to: '/dashboard#interviews', icon: Mic },
@@ -54,15 +66,26 @@ const NAV_GROUPS = [
     items: [
       { label: 'My PRS', to: '/courses/placement-readiness-2028', icon: BarChart },
       { label: 'Competency Graph', to: '/dashboard#competency', icon: Target },
+      { label: 'Career Studio', to: '/dashboard#career', icon: Compass },
+      { label: 'Psychometric Profile', to: '/dashboard#psychometric', icon: Brain },
+      { label: 'Aptitude Profile', to: '/dashboard#aptitude', icon: Gauge },
+      { label: 'My Projects', to: '/dashboard#projects', icon: FolderGit2 },
+      { label: 'Company Prep', to: '/dashboard#company', icon: Building2 },
+      { label: 'Project Collaboratory', to: '/dashboard#collaboratory', icon: Users },
+    ],
+  },
+  {
+    label: 'READINESS ARENA',
+    items: [
+      { label: 'Industry Readiness', to: '/dashboard#readiness', icon: Briefcase },
+      { label: 'Verification Lab', to: '/dashboard#verification', icon: ShieldCheck },
+      { label: 'Coding Arena', to: '/contests/cie-3-a-to-k', icon: Code2 },
+      { label: 'App Arena', to: '/dashboard#app-arena', icon: Layers },
+      { label: 'Spec Studio', to: '/dashboard#spec', icon: Rocket },
       { label: 'My Profile', to: '/dashboard#profile', icon: UserCircle },
     ],
   },
 ];
-
-import { Trophy } from 'lucide-react';
-function TrophyIcon(props) {
-  return <Trophy {...props} />;
-}
 
 export default function Sidebar({ expanded, onToggle, mobileOpen, onMobileClose }) {
   const location = useLocation();

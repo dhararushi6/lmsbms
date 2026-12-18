@@ -22,14 +22,14 @@ export default function ScreenShareWarningBar({ active, onStopSharing }) {
           <span>|</span>
           <span>|</span>
         </span>
-        <span>{host} is sharing your screen.</span>
+        <span>{host} is in fullscreen mode.</span>
       </span>
       <button
         type="button"
         onClick={onStopSharing}
         className="rounded-full bg-[#1a73e8] hover:bg-[#1557b0] px-3 py-1 text-xs font-semibold text-white transition-colors"
       >
-        Stop sharing
+        Exit fullscreen
       </button>
       <button
         type="button"

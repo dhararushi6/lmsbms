@@ -439,6 +439,8 @@ export default function ArenaPage() {
         isCustom: true,
         title: !r.ok
           ? 'Runtime Error'
+          : r.simulated
+          ? 'Reference output'
           : r.matched === true
           ? `Output Matched (${r.runtimeMs}ms)`
           : r.matched === false
@@ -449,6 +451,8 @@ export default function ArenaPage() {
         expected: r.expected ?? null,
         matched: r.matched ?? null,
         runtimeMs: r.runtimeMs ?? 0,
+        simulated: Boolean(r.simulated),
+        usedSample: Boolean(r.usedSample),
         ok: isMatch,
       });
     } catch (err) {
@@ -1130,14 +1134,16 @@ export default function ArenaPage() {
                         </pre>
                       </div>
 
-                      <div className={`grid grid-cols-1 ${outputPayload.expected !== null ? 'sm:grid-cols-2' : ''} gap-3`}>
+                      {outputPayload.usedSample && <p className="text-xs">Input could not be interpreted, so the example input was used.</p>}
+
+                      <div className={`grid grid-cols-1 ${outputPayload.expected !== null && !outputPayload.simulated ? 'sm:grid-cols-2' : ''} gap-3`}>
                         <div>
-                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Your Output</div>
+                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">{outputPayload.simulated ? 'Reference Output' : 'Your Output'}</div>
                           <pre className="whitespace-pre-wrap break-words rounded border border-[#26364b] bg-[#121d2e] p-2.5 font-mono text-xs text-[#e3ebf6]">
                             {outputPayload.text}
                           </pre>
                         </div>
-                        {outputPayload.expected !== null && (
+                        {outputPayload.expected !== null && !outputPayload.simulated && (
                           <div>
                             <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9baec4]">Expected Output</div>
                             <pre className="whitespace-pre-wrap break-words rounded border border-[#26364b] bg-[#121d2e] p-2.5 font-mono text-xs text-[#54dba0]">
@@ -1448,7 +1454,7 @@ export default function ArenaPage() {
           if (document.fullscreenElement) {
             document.exitFullscreen?.().catch(() => {});
           }
-          setProctorWarning('Screen sharing stopped — return to fullscreen to continue.');
+          setProctorWarning('Fullscreen exited — return to fullscreen to continue.');
         }}
       />
 

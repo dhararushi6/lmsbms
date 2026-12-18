@@ -535,8 +535,8 @@ export function seedDatabase() {
     '2026-12-19T11:15:00+05:30',
     '2026-12-19T13:15:00+05:30',
     '19-Dec-2026 · 11:15 AM - 01:15 PM',
-    'Continuous Internal Evaluation (CIE 3) for C Section scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. Complete the 10-question MCQ quiz and solve all 4 DP & Backtracking coding problems within the 2-hour proctored window.',
-    1
+    'Continuous Internal Evaluation (CIE 3) for C Section scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. The 10-question quiz is optional; solve the 4 DP & Backtracking coding problems in the arena.',
+    0
   );
 
   db.prepare('UPDATE contests SET duration_seconds = ? WHERE id = ?').run(7200, 'cie-3-c-section');
@@ -617,8 +617,8 @@ export function seedDatabase() {
     '2026-12-19T11:15:00+05:30',
     '2026-12-19T13:15:00+05:30',
     '19-Dec-2026 · 11:15 AM - 01:15 PM',
-    'Continuous Internal Evaluation (CIE 3) for Sections A to K scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. Complete the 10-question MCQ quiz and solve all 4 DP & Backtracking coding problems within the 2-hour proctored window.',
-    1
+    'Continuous Internal Evaluation (CIE 3) for Sections A to K scheduled on 19 Dec 2026 from 11:15 AM to 01:15 PM. The 10-question quiz is optional; solve the 4 DP & Backtracking coding problems in the arena.',
+    0
   );
 
   // Seed problems for all CIE 3 & CIE 2 contests

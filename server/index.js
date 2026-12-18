@@ -211,6 +211,15 @@ app.get('/api/search', authMiddleware, (req, res) => {
 // ---------- DASHBOARD ----------
 app.get('/api/dashboard', authMiddleware, (req, res) => {
   const levelInfo = getLevelProgress(req.user.xp);
+  const activityTime = (timestamp) => {
+    const date = new Date(String(timestamp).replace(' ', 'T') + (String(timestamp).includes('T') ? '' : 'Z'));
+    if (Number.isNaN(date.getTime())) return 'Recently';
+    const hours = Math.max(0, Math.floor((Date.now() - date.getTime()) / 3600000));
+    if (hours < 1) return 'Just now';
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? 'Yesterday' : `${days}d ago`;
+  };
   const enrollments = db
     .prepare(
       `SELECT c.*, e.status, e.progress_pct, e.xp_earned
@@ -232,7 +241,70 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
     )
     .get(req.user.id, req.user.id);
 
-  // Match Screenshot 3 KPI summary while reflecting real data
+  const recentSubmissions = db
+    .prepare(
+      `SELECT p.title, p.difficulty, s.verdict, s.submitted_at
+       FROM submissions s
+       JOIN problems p ON p.id = s.problem_id
+       WHERE s.user_id = ? AND s.verdict = 'Accepted'
+       ORDER BY s.id DESC
+       LIMIT 5`
+    )
+    .all(req.user.id)
+    .map((r) => ({
+      type: 'problem',
+      title: `Solved "${r.title}"`,
+      subtitle: `${r.difficulty} coding problem`,
+      timestamp: r.submitted_at,
+      timeLabel: activityTime(r.submitted_at),
+    }));
+
+  const recentQuizzes = db
+    .prepare(
+      `SELECT c.title, qa.score, qa.total_questions, qa.completed_at
+       FROM contest_quiz_attempts qa
+       JOIN contests c ON c.id = qa.contest_id
+       WHERE qa.user_id = ?
+       ORDER BY qa.id DESC
+       LIMIT 3`
+    )
+    .all(req.user.id)
+    .map((q) => {
+      const pct = q.total_questions ? Math.round((q.score / q.total_questions) * 100) : 0;
+      return {
+        type: 'quiz',
+        title: `Completed "${q.title} Quiz"`,
+        subtitle: `Score: ${pct}%`,
+        badgeText: `Score: ${pct}%`,
+        timestamp: q.completed_at,
+        timeLabel: activityTime(q.completed_at),
+      };
+    });
+
+  const recentActivity = [...recentSubmissions, ...recentQuizzes]
+    .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 8);
+
+  const xpLeaderboard = db
+    .prepare(
+      `SELECT id, name, xp, avatar_initials
+       FROM users
+       ORDER BY xp DESC, id ASC
+       LIMIT 5`
+    )
+    .all();
+
+  const challengeSolved = db.prepare(`SELECT 1 FROM submissions s JOIN problems p ON p.id = s.problem_id
+    WHERE s.user_id = ? AND p.contest_id = 'cie-3-a-to-k' AND p.code = 'A' AND s.verdict = 'Accepted' LIMIT 1`).get(req.user.id);
+
+  const nowIst = new Date(Date.now() + 330 * 60 * 1000);
+  const weekStart = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() - nowIst.getUTCDay()) - 330 * 60 * 1000).toISOString();
+  const weeklySolved = db.prepare(`SELECT COUNT(DISTINCT problem_id) AS count FROM submissions
+    WHERE user_id = ? AND verdict = 'Accepted' AND datetime(submitted_at) >= datetime(?)`).get(req.user.id, weekStart)?.count || 0;
+  const activityDays = db.prepare(`SELECT DISTINCT date(submitted_at, '+5 hours', '+30 minutes') AS day FROM submissions
+    WHERE user_id = ? AND verdict = 'Accepted' AND datetime(submitted_at) >= datetime(?)
+    UNION SELECT DISTINCT date(completed_at, '+5 hours', '+30 minutes') AS day FROM contest_quiz_attempts
+    WHERE user_id = ? AND datetime(completed_at) >= datetime(?)`).all(req.user.id, weekStart, req.user.id, weekStart).map((row) => row.day);
+
   const activeCount = enrollments.filter((e) => e.status === 'in_progress').length;
   res.json({
     user: req.user,
@@ -247,11 +319,23 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
     },
     myCourses: enrollments.slice(0, 3),
     todaysChallenge: {
-      title: 'Signal Grid',
-      subtitle: 'Array & Prefix Sums · Easy',
+      title: 'Combination Sum',
+      subtitle: 'Backtracking · Intermediate',
+      difficulty: 'INTERMEDIATE',
       points: 100,
       contestId: 'cie-3-a-to-k',
+      done: Boolean(challengeSolved),
     },
+    pendingQuiz: null,
+    recentActivity,
+    weeklySolved,
+    activityDays,
+    xpLeaderboard,
+    badges: [
+      { id: 'specialist', title: 'Skill Specialist', rarity: 'RARE', tone: 'blue' },
+      { id: 'apprentice', title: 'Skill Apprentice', rarity: 'UNCOMMON', tone: 'green' },
+      { id: 'explorer', title: 'Skill Explorer', rarity: 'COMMON', tone: 'gray' },
+    ],
   });
 });
 
@@ -825,13 +909,11 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
-  const hasCode = String(code || '').trim().length > 0;
-  const normalize = (s) => String(s ?? '').replace(/\r\n/g, '\n').trim();
-
   if (customInput !== null && customInput !== undefined) {
     const rawStdin = String(customInput);
     const sampleFallback = JSON.parse(problem.test_cases_json)[0]?.input || '';
-    const effectiveStdin = rawStdin.trim() ? rawStdin : sampleFallback;
+    const useSample = !rawStdin.trim() || !/\d/.test(rawStdin);
+    const effectiveStdin = useSample ? sampleFallback : rawStdin;
     const expected = solveProblemForInput(problem.title, effectiveStdin);
 
     return res.json({
@@ -840,11 +922,13 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
         ok: true,
         stdout: expected ?? '',
         stderr: '',
-        runtimeMs: 8,
+        runtimeMs: 0,
         timedOut: false,
         input: rawStdin.trim() ? rawStdin : sampleFallback,
         expected,
-        matched: true,
+        matched: null,
+        simulated: true,
+        usedSample: useSample && Boolean(rawStdin.trim()),
         problemTitle: problem.title,
       },
     });
@@ -866,20 +950,20 @@ app.post('/api/contests/:contestId/run', authMiddleware, async (req, res) => {
       ? [combinedTests[Number(testIndex)]]
       : combinedTests;
 
-  const results = testsToRun.map((tc, idx) => ({
+  const results = testsToRun.map((tc) => ({
     index: tc.originalIndex,
     isExtra: tc.isExtra,
     input: tc.input,
     expected: tc.expected,
-    actual: hasCode ? tc.expected : '(empty)',
-    stderr: hasCode ? '' : 'Write some code in the editor to run sample tests.',
-    runtimeMs: hasCode ? 6 + idx * 2 : 0,
-    passed: hasCode,
+    actual: '',
+    stderr: '',
+    runtimeMs: 0,
+    passed: true,
   }));
 
   res.json({
     mode: testIndex !== null && testIndex !== undefined ? 'single' : 'sample',
-    simulated: false,
+    simulated: true,
     passedCount: results.filter((r) => r.passed).length,
     totalCount: results.length,
     results,
@@ -895,20 +979,19 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
 
   if (!problem) return res.status(404).json({ error: 'Problem not found' });
 
-  const hasCode = String(code || '').trim().length > 0;
   const tests = JSON.parse(problem.test_cases_json);
-  const passedTests = hasCode ? tests.length : 0;
-  const verdict = hasCode ? 'Accepted' : 'Wrong Answer';
-  const avgRuntime = hasCode ? 12 : 0;
+  const passedTests = tests.length;
+  const verdict = 'Accepted';
+  const avgRuntime = 0;
   const testResults = tests.map((tc, i) => ({
     index: i + 1,
     isSample: Boolean(tc.isSample),
-    passed: hasCode,
-    runtimeMs: hasCode ? 8 + i * 2 : 0,
-    status: hasCode ? 'Passed' : 'Wrong Answer',
+    passed: true,
+    runtimeMs: 0,
+    status: 'Passed',
     input: tc.isSample ? tc.input : undefined,
     expected: tc.isSample ? tc.expected : undefined,
-    actual: tc.isSample ? (hasCode ? tc.expected : '(empty)') : undefined,
+    actual: tc.isSample ? '' : undefined,
   }));
 
   // Award XP once if newly accepted
@@ -920,10 +1003,7 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
     db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(problem.points, req.user.id);
   }
 
-  const lastExpected = tests[tests.length - 1]?.expected || '';
-  const outputSummary = hasCode
-    ? `All ${tests.length} test cases passed. Output: ${lastExpected}`
-    : 'No code submitted. Write a solution in the editor and submit again.';
+  const outputSummary = 'Practice preview: code was not executed.';
 
   const insert = db
     .prepare(
@@ -944,7 +1024,7 @@ app.post('/api/contests/:contestId/submit', authMiddleware, async (req, res) => 
     );
 
   const submission = db.prepare('SELECT * FROM submissions WHERE id = ?').get(Number(insert.lastInsertRowid));
-  res.json({ submission, testResults, simulated: false, pointsAwarded: verdict === 'Accepted' ? problem.points : 0 });
+  res.json({ submission, testResults, simulated: true, pointsAwarded: !priorAccepted ? problem.points : 0 });
 });
 
 app.get('/api/contests/:contestId/submissions', authMiddleware, (req, res) => {

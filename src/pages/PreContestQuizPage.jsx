@@ -478,7 +478,7 @@ export default function PreContestQuizPage() {
           if (document.fullscreenElement) {
             document.exitFullscreen?.().catch(() => {});
           }
-          showWarningToast('Screen sharing stopped — return to fullscreen to continue.');
+          showWarningToast('Fullscreen exited — return to fullscreen to continue.');
         }}
       />
 
