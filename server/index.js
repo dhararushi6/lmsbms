@@ -68,7 +68,11 @@ function getLevelProgress(xp) {
 
 // ---------- HEALTH CHECK ----------
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'bmsce-lms-api' });
+  res.json({
+    ok: true,
+    service: 'bmsce-lms-api',
+    release: '2026-12-18-lmsbmsce-v2',
+  });
 });
 
 // ---------- AUTH ----------
@@ -1069,10 +1073,23 @@ app.get('/api/contests/:contestId/leaderboard', authMiddleware, (req, res) => {
 
 // Serve built frontend in production (or when dist/ exists)
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  const sendIndex = (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.sendFile(path.join(distDir, 'index.html'));
+  };
+  app.get('/', sendIndex);
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+      },
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    res.sendFile(path.join(distDir, 'index.html'));
+    sendIndex(req, res);
   });
 }
 
