@@ -32,11 +32,81 @@ import CodeMirror from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
 import { cpp } from '@codemirror/lang-cpp';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { tags as t } from '@lezer/highlight';
+import { EditorView } from '@codemirror/view';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { requestArenaFullscreen } from '../utils/fullscreen';
 import ScreenShareWarningBar from '../components/ScreenShareWarningBar';
+
+const lmsEditorBaseTheme = EditorView.theme(
+  {
+    '&': { backgroundColor: '#1e1e1e', color: '#e2e8f0' },
+    '.cm-content': { caretColor: '#f8fafc' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#f8fafc' },
+    '.cm-gutters': { backgroundColor: '#1e1e1e', color: '#758396', borderRight: '1px solid #293343' },
+    '.cm-activeLine': { backgroundColor: '#292929' },
+    '.cm-activeLineGutter': { backgroundColor: '#292929', color: '#cbd5e1' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+      backgroundColor: '#264f78',
+    },
+    '.cm-matchingBracket, .cm-nonmatchingBracket': {
+      backgroundColor: '#264f78',
+      color: '#ffffff',
+    },
+  },
+  { dark: true }
+);
+
+const lmsHighlightStyle = HighlightStyle.define([
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: '#6a9955', fontStyle: 'normal' },
+  {
+    tag: [
+      t.keyword,
+      t.controlKeyword,
+      t.moduleKeyword,
+      t.definitionKeyword,
+      t.operatorKeyword,
+      t.typeName,
+      t.className,
+      t.bool,
+      t.null,
+      t.self,
+      t.atom,
+    ],
+    color: '#569cd6',
+  },
+  {
+    tag: [
+      t.function(t.variableName),
+      t.function(t.propertyName),
+      t.propertyName,
+      t.attributeName,
+      t.macroName,
+      t.namespace,
+    ],
+    color: '#9cdcfe',
+  },
+  { tag: [t.string, t.special(t.string), t.number, t.integer, t.float, t.regexp, t.escape], color: '#bae6fd' },
+  {
+    tag: [
+      t.variableName,
+      t.definition(t.variableName),
+      t.operator,
+      t.punctuation,
+      t.bracket,
+      t.paren,
+      t.squareBracket,
+      t.brace,
+      t.separator,
+      t.name,
+    ],
+    color: '#e2e8f0',
+  },
+]);
+
+const lmsEditorTheme = [lmsEditorBaseTheme, syntaxHighlighting(lmsHighlightStyle)];
 
 function formatCountdown(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
@@ -931,7 +1001,7 @@ export default function ArenaPage() {
             <CodeMirror
               value={code}
               height="100%"
-              theme={oneDark}
+              theme={lmsEditorTheme}
               extensions={[language === 'Python' ? python() : language === 'JavaScript' ? javascript() : cpp()]}
               onChange={handleCodeChange}
               style={{ fontSize: `${editorFontSize}px` }}
