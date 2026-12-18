@@ -42,6 +42,7 @@ export default function PreContestQuizPage() {
   const [proctorWarning, setProctorWarning] = useState('');
   const [fiveMinModalOpen, setFiveMinModalOpen] = useState(false);
   const fiveMinShownRef = useRef(false);
+  const finishingQuizRef = useRef(false);
   const [quizRemaining, setQuizRemaining] = useState(1200);
   const quizEndMsRef = useRef(Date.now() + 1200 * 1000);
   const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
@@ -75,7 +76,7 @@ export default function PreContestQuizPage() {
     const syncFullscreen = () => {
       const active = Boolean(document.fullscreenElement);
       setIsFullscreen(active);
-      if (!active && started && !attempt) {
+      if (!active && started && !attempt && !finishingQuizRef.current) {
         recordProctorEvent('fullscreen_exit', 'Fullscreen exit');
       }
     };
@@ -197,8 +198,17 @@ export default function PreContestQuizPage() {
         method: 'POST',
         body: JSON.stringify({ answers }),
       });
+      finishingQuizRef.current = true;
       setAttempt(res.attempt);
       refreshUser();
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // The browser may already have exited fullscreen.
+        }
+      }
+      navigate(`/contests/${contestId}?tab=overview`, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

@@ -91,6 +91,7 @@ export default function ContestDetailPage() {
 
   const quizLocked = Boolean(contest?.requires_quiz) && !quizAttempt;
   const finished = Boolean(registration?.finished_at);
+  const quizOverview = Boolean(quizAttempt) && activeTab === 'overview';
   const referenceContest = ['cie-2-a-to-k', 'cie-3-a-to-k', 'cie-3-c-section'].includes(contestId);
   const registrationOpens = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 11:15 am' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
   const registrationCloses = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 01:15 pm' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
@@ -203,7 +204,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Live Status Banner */}
-          {!finished && <div className="rounded-card bg-[#0A2218] border border-[#166534] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          {!finished && !quizOverview && <div className="rounded-card bg-[#0A2218] border border-[#166534] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
             <div className="flex items-center gap-2.5 text-accent-green font-semibold">
               <span className="w-2 h-2 rounded-full bg-accent-green animate-pulse" />
               <span>
@@ -217,7 +218,7 @@ export default function ContestDetailPage() {
           }
 
           {/* Main 2-column grid */}
-          <div className={`grid grid-cols-1 gap-6 items-start ${finished ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]'}`}>
+          <div className={`grid grid-cols-1 gap-6 items-start ${finished || quizOverview ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]'}`}>
             {/* Left Column: Tabs + Problems */}
             <div className="min-w-0 space-y-4">
               <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-btn bg-surface border border-border-subtle">
@@ -301,7 +302,7 @@ export default function ContestDetailPage() {
                 <div className="space-y-4">
                   <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
                     <h2 className="text-base font-semibold text-white">Description</h2>
-                    <p className="text-sm text-text-secondary leading-relaxed">{contest.overview_text || contest.title}</p>
+                    <p className="text-sm text-text-secondary leading-relaxed">{referenceContest ? contest.title : contest.overview_text || contest.title}</p>
                   </div>
                   <div className="rounded-card bg-surface border border-border-subtle p-5 sm:p-6 space-y-4">
                     <h2 className="text-base font-semibold text-white">Rules &amp; Settings</h2>
@@ -390,8 +391,11 @@ export default function ContestDetailPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="py-4 px-3 rounded-btn bg-[#0A1A1D] border border-[#166534] text-center text-sm font-semibold text-accent-green">Registered</div>
-                    <button type="button" onClick={() => enterArena('A')} className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2"><Play size={14} /> Enter Arena</button>
+                    <div className="py-4 px-3 rounded-btn bg-[#0A1A1D] border border-[#166534] text-center text-sm font-semibold text-accent-green">
+                      Registered
+                      {quizAttempt && <div className="mt-2 flex items-center justify-center gap-2 text-xs font-medium"><CheckCircle2 size={14} /> Quiz submitted — ready for coding.</div>}
+                    </div>
+                    <button type="button" onClick={() => enterArena('A')} className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2"><Play size={14} /> {quizAttempt ? 'Enter Coding Arena' : 'Enter Arena'}</button>
                   </>
                 )}
               </div>
