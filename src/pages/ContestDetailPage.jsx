@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardList,
   Clock,
   Lock,
   Play,
@@ -89,8 +88,9 @@ export default function ContestDetailPage() {
     };
   }, [contestId]);
 
-  const quizLocked = Boolean(contest?.requires_quiz) && !quizAttempt;
   const finished = Boolean(registration?.finished_at);
+  const showQuizFirst = quizCount > 0 && !quizAttempt && (Boolean(contest?.requires_quiz) || !finished);
+  const arenaReady = Boolean(quizAttempt) || finished;
   const quizOverview = Boolean(quizAttempt) && activeTab === 'overview';
   const referenceContest = ['cie-2-a-to-k', 'cie-3-a-to-k', 'cie-3-c-section'].includes(contestId);
   const registrationOpens = ['cie-3-c-section', 'cie-3-a-to-k'].includes(contestId) ? '19 Dec 2026, 11:15 am' : contestId === 'cie-2-a-to-k' ? '19 Dec 2026' : 'Not provided';
@@ -100,9 +100,9 @@ export default function ContestDetailPage() {
   const durationText = durationMinutes % 60 === 0 ? `${durationMinutes / 60} ${durationMinutes === 60 ? 'hour' : 'hours'}` : `${durationMinutes} minutes`;
   const rankedLeaderboard = rankContestEntries(leaderboard, contestId, user?.id);
   const userRank = rankedLeaderboard.find((entry) => String(entry.user_id) === String(user?.id))?.displayRank;
-  const enterArena = async (problemCode = 'A') => {
+  const enterArena = async (problemCode = 'A', fromProblem = false) => {
     await requestArenaFullscreen();
-    if (quizLocked) {
+    if (showQuizFirst && (!fromProblem || contest?.requires_quiz)) {
       navigate(`/contests/${contestId}/quiz`);
       return;
     }
@@ -171,27 +171,16 @@ export default function ContestDetailPage() {
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              {quizCount > 0 && (
+              {!finished && !quizOverview && (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await requestArenaFullscreen();
-                    navigate(`/contests/${contestId}/quiz`);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-btn bg-surface border border-border-subtle hover:border-border-hover text-white text-xs sm:text-sm font-medium transition-colors"
+                  onClick={() => enterArena('A')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 text-xs sm:text-sm font-semibold transition-colors"
                 >
-                  <ClipboardList size={14} />
-                  <span>{quizAttempt ? `Quiz (${quizAttempt.score}/${quizAttempt.total_questions})` : 'Contest Quiz'}</span>
+                  <Play size={14} />
+                  <span>{arenaReady ? 'Enter Coding Arena' : 'Enter Arena'}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => enterArena('A')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 text-xs sm:text-sm font-semibold transition-colors"
-              >
-                {quizLocked ? <Lock size={14} /> : <Play size={14} />}
-                <span>Enter Arena</span>
-              </button>
               <button
                 type="button"
                 onClick={() => setLeaderboardOpen(true)}
@@ -287,7 +276,7 @@ export default function ContestDetailPage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => enterArena(problem.code)}
+                          onClick={() => enterArena(problem.code, true)}
                           className="px-4 py-1.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 text-xs font-semibold transition-colors"
                         >
                           Solve
@@ -395,7 +384,7 @@ export default function ContestDetailPage() {
                       Registered
                       {quizAttempt && <div className="mt-2 flex items-center justify-center gap-2 text-xs font-medium"><CheckCircle2 size={14} /> Quiz submitted — ready for coding.</div>}
                     </div>
-                    <button type="button" onClick={() => enterArena('A')} className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2"><Play size={14} /> {quizAttempt ? 'Enter Coding Arena' : 'Enter Arena'}</button>
+                    <button type="button" onClick={() => enterArena('A')} className="w-full py-2.5 rounded-btn bg-brand-blue hover:bg-brand-blue-hover text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2"><Play size={14} /> {arenaReady ? 'Enter Coding Arena' : 'Enter Arena'}</button>
                   </>
                 )}
               </div>
