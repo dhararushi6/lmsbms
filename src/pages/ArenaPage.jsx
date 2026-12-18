@@ -328,6 +328,7 @@ export default function ArenaPage() {
 
   const handleRunSampleTests = async () => {
     if (!currentProblem) return;
+    setIsFullscreenEditor(false);
     setRunning(true);
     setConsoleTab('sample');
     try {
@@ -804,7 +805,14 @@ export default function ArenaPage() {
         )}
 
         {/* Right Pane: Code Editor + Bottom Test Console */}
-        <section ref={editorPaneRef} className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0b1120]">
+        <section
+          ref={editorPaneRef}
+          className={
+            isFullscreenEditor
+              ? 'fixed inset-0 z-30 flex flex-col min-w-0 min-h-0 bg-[#0b1120]'
+              : 'flex-1 flex flex-col min-w-0 min-h-0 bg-[#0b1120]'
+          }
+        >
           {/* Action Bar: Language + Run Sample Tests + Submit */}
           <div
             className="h-11 shrink-0 border-b px-3 sm:px-4 flex items-center justify-between gap-2 bg-[#121d2e] border-[#26364b]"
@@ -867,12 +875,13 @@ export default function ArenaPage() {
             {editorSettingsOpen && <div className="absolute right-7 top-8 z-30 w-48 rounded-md border border-[#26364b] bg-[#121d2e] p-3 shadow-lg text-xs text-[#e3ebf6]"><label htmlFor="editor-font-size" className="block mb-2">Font size: {editorFontSize}px</label><input id="editor-font-size" type="range" min="11" max="22" value={editorFontSize} onChange={(event) => setEditorFontSize(Number(event.target.value))} className="w-full" /></div>}
             <button
               type="button"
-              onClick={() => { if (document.fullscreenElement) document.exitFullscreen?.(); else requestArenaFullscreen(); }}
+              onClick={() => setIsFullscreenEditor((v) => !v)}
               className="p-1 rounded hover:bg-[#172337] hover:text-white"
-              title={isBrowserFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              aria-label={isBrowserFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              title={isFullscreenEditor ? 'Exit fullscreen editor' : 'Expand editor to full screen'}
+              aria-label={isFullscreenEditor ? 'Exit fullscreen editor' : 'Expand editor to full screen'}
+              aria-pressed={isFullscreenEditor}
             >
-              {isBrowserFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              {isFullscreenEditor ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
             </div>
           </div>
@@ -895,29 +904,31 @@ export default function ArenaPage() {
             />
           </div>
 
-          {/* Drag or use the arrow keys to resize the test console. */}
-          <div
-            role="separator"
-            aria-label="Resize test console"
-            aria-orientation="horizontal"
-            aria-valuenow={consoleHeight}
-            tabIndex={0}
-            className="arena-console-handle"
-            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }}
-            onPointerMove={(event) => {
-              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-              const bounds = editorPaneRef.current?.getBoundingClientRect();
-              if (bounds) setConsoleHeight(Math.max(100, Math.min(bounds.height * 0.65, bounds.bottom - event.clientY)));
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                event.preventDefault();
-                const max = (editorPaneRef.current?.clientHeight || 500) * 0.65;
-                setConsoleHeight((height) => Math.max(100, Math.min(max, height + (event.key === 'ArrowUp' ? 20 : -20))));
-              }
-            }}
-          ><span /></div>
-          <div style={{ height: consoleHeight }} className="max-h-[65%] min-h-0 shrink-0 bg-[#0b1120] border-t border-[#26364b] flex flex-col">
+          {!isFullscreenEditor && (
+            <>
+              {/* Drag or use the arrow keys to resize the test console. */}
+              <div
+                role="separator"
+                aria-label="Resize test console"
+                aria-orientation="horizontal"
+                aria-valuenow={consoleHeight}
+                tabIndex={0}
+                className="arena-console-handle"
+                onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }}
+                onPointerMove={(event) => {
+                  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                  const bounds = editorPaneRef.current?.getBoundingClientRect();
+                  if (bounds) setConsoleHeight(Math.max(100, Math.min(bounds.height * 0.65, bounds.bottom - event.clientY)));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    const max = (editorPaneRef.current?.clientHeight || 500) * 0.65;
+                    setConsoleHeight((height) => Math.max(100, Math.min(max, height + (event.key === 'ArrowUp' ? 20 : -20))));
+                  }
+                }}
+              ><span /></div>
+              <div style={{ height: consoleHeight }} className="max-h-[65%] min-h-0 shrink-0 bg-[#0b1120] border-t border-[#26364b] flex flex-col">
             <div className="h-9 shrink-0 bg-[#121d2e] border-b border-[#26364b] px-4 flex items-center justify-between gap-4 text-xs font-medium">
               <div className="flex items-center gap-5 h-full">
                 {[
@@ -1096,6 +1107,8 @@ export default function ArenaPage() {
               )}
             </div>
           </div>
+            </>
+          )}
         </section>
       </div>
 
